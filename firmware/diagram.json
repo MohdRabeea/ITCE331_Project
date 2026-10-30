@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "author": "Mohd Rabeea",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": -89.8,
+      "left": 96,
+      "attrs": { "color": "green", "xray": "1" }
+    }
+  ],
+  "connections": [
+    [ "btn1:2.r", "uno:8", "green", [ "h0" ] ],
+    [ "btn1:1.r", "uno:GND.1", "green", [ "v-48", "h-95.8", "v115.2", "h48" ] ]
+  ],
+  "dependencies": {}
+}
