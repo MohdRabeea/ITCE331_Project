@@ -6,6 +6,14 @@ void setup() {
 
 void loop() {
     Serial.println("Mohamed");
-    Serial.println("Jaffer is here");
+    //Serial.println("Jaffer is here , CE331");
+    
+    
+    for (int i = 0; i < 3; i++)
+    {
+        Serial.println("Jaffer");
+    }
+    
+
     while(1);
 }
