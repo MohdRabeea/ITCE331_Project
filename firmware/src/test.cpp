@@ -11,7 +11,7 @@ void loop() {
     
     for (int i = 0; i < 100; i++)
     {
-        Serial.println("Jaffer aldurazi");
+        Serial.println("Jaffer aldurazi _ CE");
     }
     
 
