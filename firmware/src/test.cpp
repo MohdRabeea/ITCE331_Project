@@ -9,7 +9,7 @@ void loop() {
     //Serial.println("Jaffer is here , CE331");
     //Serial.println("Welcome Jaafer!");
     
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 100; i++)
     {
         Serial.println("Jaffer");
     }
