@@ -7,7 +7,7 @@ void setup() {
 void loop() {
     Serial.println("Mohamed");
     //Serial.println("Jaffer is here , CE331");
-    
+    //Serial.println("Welcome Jaafer!");
     
     for (int i = 0; i < 10; i++)
     {
