@@ -786,41 +786,42 @@ These features were discussed but left out of the core scope. Some can be added 
 |---|---|---|
 |TT gear motors|4|Drive motors|
 |Mecanum wheels|4|Omnidirectional movement for sidestepping|
-|L298N motor drivers|2|Two motors per driver|
-|ESP32 development boards|2|Main controller plus spare or second board|
-|HC-SR04 ultrasonic sensor|1|Forward obstacle detection|
+|L298N motor drivers|2|Two motors per driver (each has an onboard 220 µF capacitor)|
+|ESP32 development boards (NodeMCU-32S)|2|Robot controller, plus a spare for bench development of the website link and compartment|
+|3D-printed chassis plate|1|Printed by the team|
+|HC-SR04 ultrasonic sensor|2|Forward obstacle detection, plus a spare|
+|LCD 1602 with I2C backpack|1|Robot display (16×2)|
+|SG90 servo|1|Compartment latch|
+|Active buzzer|1|Arrival and warning sounds|
+|4×4 matrix keypad|1|Receiver PIN entry (confirm it is owned)|
+|GY-521 (MPU6050) module|1|Backup for measured turns if timed turns are unreliable|
+|Breadboard power module, potentiometers|1, 2|Bench power for the servo; optional live tuning|
 |Arduino UNO, Arduino Nano, Raspberry Pi Pico|1 each|Bench testing|
-|Generic sensor kit|1|Check for IR modules usable as item or line sensors|
 |3D printer|1|Chassis parts, mounts, compartment|
 |Soldering kit, oscilloscope, multimeter|1 each|Assembly and testing|
-|Breadboards and jumper wires|Several|Prototyping|
+|Breadboards, jumper wires, resistors, small capacitors|Several|Prototyping, voltage dividers, decoupling|
 
 **Navigation and sensing (to buy)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|IR line sensor array, 5-channel|1 (+1 spare)|Five channels distinguish junctions from straight line|
-|Side distance sensors|2|For sidestep clearance: two more HC-SR04 or VL53L0X time-of-flight sensors|
-|Spare HC-SR04|1|Cheap critical part|
-|Voltage dividers or logic level shifter|As needed|HC-SR04 echo pins output 5 V, and ESP32 pins are 3.3 V|
+|IR line sensor array, 5-channel (or 5 single modules in a printed bar)|1 (+1 spare)|Five channels distinguish junctions from straight line|
+|VL53L0X time-of-flight sensor|2|Side clearance for sidestepping, on I2C|
 
 **Compartment (to buy)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|Electronic lock|1|12 V solenoid lock with a MOSFET module and flyback diode, or a servo-driven latch|
-|Door sensor|1|Reed switch with magnet, or a microswitch|
-|Item-presence sensor|1 or 2|_To be decided:_ IR proximity module, load cell (1–5 kg) with HX711 amplifier, or force-sensitive pad|
-|Compartment box and hinges|1|3D printed or bought|
+|Door sensor|1|Reed switch with magnet|
+|Item-presence sensor|1|IR proximity module (proposed; to be confirmed)|
+|Compartment box and hinges|1|3D printed|
 
-**User interface (to buy)**
+**User interface and I/O (to buy)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|4×4 matrix keypad|1|Receiver PIN entry|
-|LCD with I2C backpack|1|16×2 or 20×4; 20×4 fits status, prompts, and battery together|
-|I2C GPIO expander (PCF8574)|1|Saves ESP32 pins for the keypad|
-|Active buzzer|1|Arrival and warning sounds|
+|PCF8574 I/O expansion board (with A0–A2 address jumpers)|3|One for the keypad (0x20), one for door, item, buzzer and VL53L0X enable (0x21), one spare|
+|4-channel bi-directional I2C logic level converter (BSS138)|2|Connects the 5 V LCD backpack to the 3.3 V I2C bus; one spare|
 
 **Safety and power (to buy)**
 
@@ -829,12 +830,10 @@ These features were discussed but left out of the core scope. Some can be added 
 |Latching emergency stop button|1|Rated for the motor current, wired in the motor power line|
 |Main power switch|1||
 |Inline fuse and holder|1 (+ spare fuses)|Protects the battery and wiring|
-|Battery pack|1 (+1 spare if parking only)|For example 2S Li-ion 18650 with protection board; match to motors and lock voltage|
-|Battery charger|1|Matched to the battery type|
+|2S Li-ion 18650 battery pack with protection board|1 (+1 spare if parking only)||
+|2S Li-ion charger|1||
 |Buck converter, 5 V, ≥ 3 A|1|Powers the ESP32, LCD, servo, and sensors separately from the motors|
-|Boost converter to 12 V|1|Only if using a 12 V solenoid with a lower-voltage battery|
-|Bulk and ceramic capacitors|Several|470–1000 µF near the drivers, 0.1 µF near logic, to stop motor noise resetting the ESP32|
-|Battery-measurement resistors|2|Voltage divider into an ESP32 analog pin for the battery display|
+|Electrolytic capacitor, 470–1000 µF, ≥ 16 V|2|Bulk capacitance near the drivers to stop motor noise resetting the ESP32|
 |Charging port (DC jack)|1|Only if manual plug-in charging is chosen|
 |XT60 or similar power connectors|2–4||
 
@@ -842,10 +841,8 @@ These features were discussed but left out of the core scope. Some can be added 
 
 |Component|Qty|Notes|
 |---|---|---|
-|Chassis plate|1|Acrylic, aluminum, or 3D printed|
-|Motor brackets and wheel couplers|4 each|Check fit between mecanum wheels and TT motor shafts|
-|M3 standoffs, screws, and nuts|1 set||
-|Perfboard and header pins|Several|Moving from breadboard to soldered wiring for vibration resistance|
+|M3 standoffs, screws, and nuts|1 set|Second deck: electronics below, compartment above|
+|Perfboard and header pins|Several|Soldered wiring for vibration resistance|
 |Wire (18–22 AWG), heat shrink, screw terminals|1 set each||
 |JST or Dupont connectors|1 set|Detachable connections between modules|
 |Zip ties and mounting tape|1 set each||
@@ -857,14 +854,14 @@ These features were discussed but left out of the core scope. Some can be added 
 |Floor tape|2–3 rolls|Strong contrast with the floor; also used for junction, room, and station marks|
 |Laptop|1|Owned; hosts the website and connects to the robot's access point|
 |USB Wi-Fi adapter|1|Optional; gives the laptop internet while it is on the robot's network|
-|USB cables for ESP32 programming|2||
+|USB data cables for ESP32 programming|2||
 
 **Optional (only if the feature is chosen)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|Camera board for Edge Impulse|1|An Edge Impulse supported ESP32 camera board, with a microSD card if needed|
-|IMU (for example MPU6050) or wheel encoders|1 / 4|More accurate turns and distance|
+|Camera board for Edge Impulse|1|Seeed XIAO ESP32S3 Sense recommended|
+|Wheel encoders|4|More accurate turns and distance|
 |RFID reader (RC522) and tags|1 + tags|Dropped, listed for completeness|
 
-**Before buying:** count the ESP32 pins needed by the two motor drivers, IR array, three distance sensors, keypad, LCD, lock, door sensor, item sensor, buzzer, e-stop, and battery measurement. If they exceed what one ESP32 provides, use the I2C expander or split the work across the second ESP32.
+**Pin budget (resolved):** the motors, IR sensors, HC-SR04, I2C bus, servo, battery measurement and e-stop use about 20 of the ESP32's usable GPIOs. The keypad, door sensor, item sensor, buzzer and VL53L0X enable line go through the two PCF8574 expanders on the I2C bus, so they need no extra GPIOs.
