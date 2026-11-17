@@ -1,0 +1,870 @@
+# Autonomous Indoor Delivery Robot
+
+## Project Description
+
+The Autonomous Indoor Delivery Robot transports small items between a base station and rooms on a single floor of a building such as a hotel, hospital ward, or office. A staff member (the sender) logs into a website hosted on a laptop, which communicates with the robot over the robot's own ESP32 Wi-Fi access point. The sender selects the destination room, unlocks the robot's compartment from the website, loads the item, and closes the door. Once an item-presence sensor confirms the item is inside and the compartment is closed and locked, the robot departs. It follows a taped route on the floor using IR line sensors, takes the correct turns at junctions from a stored route table, and uses an ultrasonic sensor to detect obstacles, stopping and sidestepping around them with its mecanum wheels. On arrival, the robot sounds a buzzer, and the receiver (for example, a hotel guest) enters a personal PIN on the robot's keypad, guided by an LCD screen, to unlock the compartment and collect the item. The robot then returns to its station. If the receiver does not respond, enters the wrong PIN, or does not collect the item, the robot returns with the item locked inside and alerts the sender on the website. An administrator monitors and controls the robot from the website, manages user accounts and PINs, and reviews a timestamped event log. A physical emergency stop button and an automatic return on connection loss provide safety. The firmware runs on an ESP32 using Arduino C++ and FreeRTOS, and the prototype demonstrates deliveries to three rooms on a comb-shaped route.
+
+---
+
+## Functional Requirements
+
+**FR-01. User authentication:** The system allows senders and the administrator to log into the website using a username and password.
+
+**FR-02. Login lockout:** The system locks an account for 5 minutes after 3 consecutive failed login attempts and raises a security alert.
+
+**FR-03. Manage sender accounts:** The administrator can create, edit, and delete sender accounts.
+
+**FR-04. Manage receivers:** The administrator can assign each receiver a unique room number and a unique 4-digit PIN.
+
+**FR-05. Delivery queue:** Staff can record, view, and update delivery requests received by phone on the website's queue page.
+
+**FR-06. Select destination:** An authenticated sender can select the destination room from the configured rooms.
+
+**FR-07. Remote unlock for loading:** An authenticated sender can unlock the compartment from the website while the robot is idle at its station.
+
+**FR-08. Loading time limit:** The sender has 60 seconds from opening the door to load the item and close the door. If the door is not closed in time, the robot sounds its buzzer, the website alerts the sender, and the dispatch is cancelled with the robot staying at its station.
+
+**FR-09. Unopened compartment re-lock:** If the sender unlocks the compartment but does not open the door within 60 seconds, the compartment re-locks.
+
+**FR-10. Item detection:** The system detects whether an item is present inside the compartment using a dedicated item-presence sensor, separate from the door sensor.
+
+**FR-11. Departure interlock:** The robot departs only when an item is detected, the door is closed and locked, and a destination is set.
+
+**FR-12. Cancel by sender:** A sender can cancel a dispatch before the robot departs.
+
+**FR-13. Cancel by administrator:** The administrator can cancel a delivery at any time. If the robot is in transit, it returns to its station with the item locked inside.
+
+**FR-14. Line following:** The robot follows the taped route on the floor using IR line sensors.
+
+**FR-15. Junction navigation:** The robot detects junctions and takes the turn defined for the selected room in its route table.
+
+**FR-16. Arrival detection:** The robot detects the destination room's mark and stops.
+
+**FR-17. Return to station:** The robot returns to its station after every delivery attempt, whether successful or not, and recognizes the station mark.
+
+**FR-18. Line loss handling:** The robot stops and reports a fault if it loses the line.
+
+**FR-19. Obstacle stop:** The robot stops when an obstacle is detected within 20 cm ahead.
+
+**FR-20. Obstacle sidestep:** If the obstacle remains for 3 seconds, the robot sidesteps around it and rejoins the line.
+
+**FR-21. Sidestep fallback:** If there is no side clearance, the robot is near a junction, or the line is not rejoined within 5 seconds, the robot stops and waits.
+
+**FR-22. Blocked route:** If the path stays blocked for 30 seconds, the robot returns to its station with the item locked and alerts the sender.
+
+**FR-23. Arrival notification:** The robot sounds its buzzer on arrival to notify the receiver.
+
+**FR-24. Receiver PIN unlock:** The receiver unlocks the compartment by entering their PIN on the robot's keypad within 2 minutes of arrival.
+
+**FR-25. Wrong PIN lockout:** After 3 wrong PIN entries, the system raises a security alert, keeps the compartment locked, and the robot returns to its station.
+
+**FR-26. Successful collection:** After unlocking, the receiver has 2 minutes to collect the item. A delivery is successful when the item sensor reads empty and the door is closed, after which the compartment locks.
+
+**FR-27. Item not collected:** If the item is still present 2 minutes after unlocking and the door is closed, the compartment locks, the robot returns to its station, and the sender is alerted.
+
+**FR-28. Door left open:** If the receiver leaves the door open, the robot stays in place, sounds its buzzer, and alerts the administrator.
+
+**FR-29. Receiver no response:** If the receiver does not respond within 2 minutes of arrival, the robot returns to its station and alerts the sender.
+
+**FR-30. Item retrieval:** A sender can retrieve a returned item by logging in and unlocking the compartment from the website. The item sensor confirms removal.
+
+**FR-31. Status monitoring:** The website shows the robot's state, destination, last junction passed, battery level, compartment lock state, item presence, and obstacle flag.
+
+**FR-32. Stop and resume:** The administrator can stop and resume the robot from the website.
+
+**FR-33. Unlock override:** The administrator can unlock the compartment remotely while the robot is powered.
+
+**FR-34. Alerts:** The website displays failure and security alerts to the sender and the administrator.
+
+**FR-35. Event log:** The system records timestamped events, including logins, lockouts, dispatches, unlocks, arrivals, deliveries, failures, emergency stops, and disconnects.
+
+**FR-36. LCD display:** The robot's LCD shows its state, receiver prompts (enter PIN, attempts left, time left), and the battery level.
+
+**FR-37. Emergency stop:** A latching emergency stop button cuts motor power. The robot enters a fault state, the website shows it, and the robot stays stopped until the button is released and the administrator resumes it.
+
+**FR-38. Connection loss:** If the robot receives no heartbeat from the laptop for 5 seconds during a delivery, it returns to its station.
+
+---
+
+## Non-Functional Requirements
+
+**NFR-01. Platform:** The robot must use an ESP32 programmed in Arduino C++, with FreeRTOS tasks for concurrent control, and must be built as a physical hardware prototype.
+
+**NFR-02. Operating environment:** The system must operate on a single flat floor with doors left open and corridors wide enough to share with people. The demonstration route is a taped comb layout with three rooms on two junctions.
+
+**NFR-03. Motion speed:** The robot must follow the line at 0.2 m/s.
+
+**NFR-04. Obstacle response:** The robot must detect obstacles within 20 cm ahead, stop within 200 ms of detection, and keep at least 5 cm of clearance from the obstacle.
+
+**NFR-05. Timing parameters:** The system must apply the following limits: 60 s loading time from door opening, 60 s re-lock if the door is not opened, 2 min receiver response time, 2 min collection time, 3 s wait before sidestepping, 5 s line rejoin, 30 s blocked-path timeout, and 5 s heartbeat timeout.
+
+**NFR-06. Responsiveness:** The compartment must unlock within 1 s of a correct PIN, the keypad and LCD must respond within 500 ms, an administrator stop must take effect within 1 s, and the website status must refresh within 2 s.
+
+**NFR-07. Security:** Each receiver must have a unique 4-digit PIN, and each sender a unique account. Sender and administrator functions must be separated by role. Credentials are stored without hashing or encryption as a known limitation of the prototype.
+
+**NFR-08. Safety:** The emergency stop must cut motor power in hardware, independently of the firmware. The robot must never move with the compartment open or unlocked, and obstacle detection must stay active during sidestepping and the return trip.
+
+**NFR-09. Reliability:** The robot must complete at least 9 of 10 consecutive deliveries to each room and detect junctions correctly in at least 19 of 20 passes.
+
+**NFR-10. Stopping accuracy:** The robot must stop within 5 cm of a room's mark.
+
+**NFR-11. Battery:** The robot must run for at least 30 minutes or 10 deliveries per charge, and the displayed battery level must be within 10% of a multimeter reading.
+
+**NFR-12. Payload:** The robot must carry an item of at least 500 g.
+
+**NFR-13. Item detection:** The item sensor must reliably detect the smallest supported item. _(Minimum item size or weight to be decided.)_
+
+**NFR-14. Capacity:** The website must support at least 2 simultaneous clients (the administrator and one sender), and the event log must keep at least the last 100 events across a reboot.
+
+**NFR-15. Usability:** A first-time sender must be able to dispatch a delivery within 60 s without help, and the LCD prompts must guide a receiver through collection without instructions.
+
+**NFR-16. Maintainability:** The firmware must be modular, using classes for hardware components and FreeRTOS tasks for control flow, and all code must be version-controlled on GitHub.
+
+---
+
+## Stakeholders
+
+1. **Sender (hotel staff):** Logs in, dispatches deliveries, loads items, and retrieves returned items.
+2. **Receiver (guest):** Receives the item at their room and authenticates with a PIN to collect it.
+3. **Administrator:** Manages accounts and PINs, monitors and controls the robot, and reviews alerts and the event log.
+4. **Bystanders:** People sharing the corridor, who are affected by the robot's movement and safety.
+5. **Development team:** Designs, builds, tests, and documents the system.
+6. **Facility owner (hotel management):** Would own and operate such a system, and cares about cost, liability, and maintenance.
+
+---
+
+## Context Diagram (DFD)
+
+![[context-diagram.png]]
+
+---
+
+## UML Use Case Diagram
+
+![[use-case-diagram.png]]
+
+---
+
+## UML Use Case Descriptions
+
+### UC-01. Login
+
+**Actors:** Sender, Administrator
+
+**Description:** Allows a sender or the administrator to authenticate on the website using a username and password.
+
+**Preconditions:**
+
+- The user has a registered account.
+- The laptop server is running and reachable.
+
+**Postconditions:**
+
+- The user is authenticated and a session is created.
+- The user is redirected to the page for their role.
+
+**Main Flow:**
+
+1. The user opens the login page.
+2. The user enters their username and password.
+3. The user clicks "Login".
+4. The system validates the credentials.
+5. The system checks the user's role.
+6. The system creates a session.
+7. The system redirects the user to the dispatch page (sender) or the status page (administrator).
+
+**Alternative Flows:**
+
+- Invalid credentials: the system shows an error and counts the failed attempt.
+- Third failed attempt: the system locks the account for 5 minutes, raises a security alert, and logs the event.
+- Locked account: the system shows "Account locked, try again later".
+
+**Exceptions:**
+
+- Server unavailable: the login page does not load.
+- Storage error: the system shows an error and asks the user to retry.
+
+### UC-02. Manage Users
+
+**Actors:** Administrator
+
+**Description:** Allows the administrator to create, edit, and delete sender accounts, and to assign receivers a unique room number and 4-digit PIN.
+
+**Preconditions:**
+
+- The administrator is logged in.
+
+**Postconditions:**
+
+- Accounts or PINs are updated.
+- The change is logged.
+
+**Main Flow:**
+
+1. The administrator opens the user management page.
+2. The administrator chooses to manage senders or receivers.
+3. The administrator selects add, edit, or delete.
+4. The administrator enters the details (sender: username and password; receiver: room number and PIN).
+5. The system checks that the username, room number, and PIN are unique and valid.
+6. The system saves the change and shows a confirmation.
+7. The system logs the action.
+
+**Alternative Flows:**
+
+- Duplicate username, room number, or PIN: the system rejects the entry with a message.
+- PIN not exactly 4 digits: the system rejects the entry.
+- Deleting a receiver with an active delivery: the system blocks the deletion until the delivery ends.
+
+**Exceptions:**
+
+- Storage error: the system shows an error and makes no change.
+
+### UC-03. Manage Delivery Queue
+
+**Actors:** Sender, Administrator
+
+**Description:** Allows staff to record and track delivery requests received by phone. The robot handles one delivery at a time, and staff manage the order.
+
+**Preconditions:**
+
+- The user is logged in.
+
+**Postconditions:**
+
+- The request is added, updated, or removed.
+
+**Main Flow:**
+
+1. The user opens the queue page.
+2. The user adds a request with the room number and item description.
+3. The system saves the request with a timestamp and the status "Pending".
+4. The user updates the status as the request is dispatched and completed.
+
+**Alternative Flows:**
+
+- Room number not configured: the system rejects the request.
+
+**Exceptions:**
+
+- Storage error: the system shows an error.
+
+### UC-04. Dispatch Delivery
+
+**Actors:** Sender
+
+**Includes:** UC-01 Login
+
+**Description:** Allows a sender to load an item into the robot and send it to a selected room.
+
+**Preconditions:**
+
+- The sender is logged in.
+- The robot is idle at its station and connected to the laptop.
+- The compartment is empty.
+
+**Postconditions:**
+
+- The robot has departed with the item locked inside.
+- The dispatch is logged.
+
+**Main Flow:**
+
+1. The sender selects the destination room.
+2. The sender clicks "Unlock".
+3. The system unlocks the compartment, and the LCD shows "Load item".
+4. The sender opens the door, and the 60-second loading timer starts.
+5. The sender places the item inside and closes the door.
+6. The system detects the item and the closed door, and locks the compartment.
+7. The system checks the interlock (item present, door closed and locked, destination set).
+8. The robot departs, and the website shows "In transit".
+9. The system logs the dispatch.
+
+**Alternative Flows:**
+
+- Door not opened within 60 seconds of unlocking: the compartment re-locks and the dispatch is cancelled.
+- Door not closed within 60 seconds of opening: the buzzer sounds, the website alerts the sender, and the dispatch is cancelled with the robot staying at its station.
+- Door closed with no item detected: the robot does not depart. _(Handling to be decided: warn and wait, cancel the dispatch, or allow a sender override.)_
+- The sender cancels before departure: see UC-05.
+
+**Exceptions:**
+
+- Lock fails to engage: the robot does not depart, and the website shows a fault.
+- Laptop link lost before departure: the robot stays at its station.
+
+### UC-05. Cancel Delivery
+
+**Actors:** Sender, Administrator
+
+**Description:** Allows a sender to cancel a dispatch before departure, and the administrator to cancel a delivery at any time.
+
+**Preconditions:**
+
+- A dispatch is active.
+
+**Postconditions:**
+
+- The delivery is cancelled and logged.
+- The robot is at, or returning to, its station with any loaded item locked inside.
+
+**Main Flow:**
+
+1. The user clicks "Cancel" on the website.
+2. The system confirms the cancellation.
+3. The system cancels the dispatch and keeps or returns the compartment to locked.
+4. The website shows the robot as idle, or "Returning" if it was in transit.
+5. The system logs the cancellation.
+
+**Alternative Flows:**
+
+- Administrator cancels mid-trip: the robot stops its current action and returns to its station (UC-09), and the sender is alerted.
+- Sender tries to cancel after departure: the system refuses and directs the sender to the administrator.
+- Item already loaded at the station: the sender retrieves it through UC-10.
+
+**Exceptions:**
+
+- Link lost during cancellation: the connection-loss rule returns the robot to its station.
+
+### UC-06. Navigate to Destination
+
+**Actors:** None (system use case, triggered by UC-04)
+
+**Description:** The robot follows the taped route, takes the correct turns at junctions, and stops at the destination mark.
+
+**Preconditions:**
+
+- A delivery has been dispatched and the interlock is satisfied.
+
+**Postconditions:**
+
+- The robot is stopped at the destination mark.
+- The arrival is logged.
+
+**Main Flow:**
+
+1. The robot follows the line using its IR sensors.
+2. At each junction, the robot looks up the next action in the route table.
+3. The robot turns or continues straight.
+4. The website updates the last junction passed.
+5. The robot detects the destination mark and stops.
+6. The robot starts UC-08 Receive Delivery.
+
+**Alternative Flows:**
+
+- Obstacle detected: see UC-07 Handle Obstacle.
+- Administrator stop: the robot halts until the administrator resumes it.
+- Administrator cancel: see UC-05.
+
+**Exceptions:**
+
+- Line lost: the robot stops, reports a fault, and alerts the administrator.
+- Emergency stop pressed: see UC-15.
+- No heartbeat for 5 seconds: the robot returns to its station (UC-09).
+
+### UC-07. Handle Obstacle
+
+**Actors:** None (system use case, extends UC-06 and UC-09)
+
+**Description:** The robot stops for an obstacle, sidesteps around it when possible, and falls back to stopping and waiting when not.
+
+**Preconditions:**
+
+- The robot is moving, and an obstacle is detected within 20 cm ahead.
+
+**Postconditions:**
+
+- The robot is back on the line and moving, or returning to its station.
+
+**Main Flow:**
+
+1. The robot stops, and the website shows the obstacle flag.
+2. The robot waits 3 seconds.
+3. If the obstacle has cleared, the robot resumes.
+4. Otherwise, the robot checks for side clearance and that it is not near a junction.
+5. The robot sidesteps around the obstacle.
+6. The robot rejoins the line within 5 seconds and resumes.
+
+**Alternative Flows:**
+
+- No side clearance, near a junction, or line not rejoined within 5 seconds: the robot stops and waits.
+- Obstacle clears while waiting: the robot resumes.
+- Path blocked for 30 seconds on the way to a room: the robot returns to its station with the item locked and alerts the sender.
+- Path blocked for 30 seconds on the return trip: the robot keeps waiting and alerts the administrator.
+
+**Exceptions:**
+
+- Emergency stop pressed: see UC-15.
+- No heartbeat for 5 seconds: the robot returns to its station.
+
+### UC-08. Receive Delivery
+
+**Actors:** Receiver
+
+**Description:** Allows the receiver to authenticate with their PIN and collect the item.
+
+**Preconditions:**
+
+- The robot is stopped at the destination with the item locked inside.
+
+**Postconditions:**
+
+- The item is removed, the door is closed and locked, and the delivery is marked successful.
+- The robot returns to its station.
+
+**Main Flow:**
+
+1. The robot sounds its buzzer, and the LCD shows "Enter PIN".
+2. The receiver enters their 4-digit PIN on the keypad.
+3. The system checks the PIN against the room's PIN.
+4. The compartment unlocks within 1 second, and the LCD shows "Collect item".
+5. The receiver removes the item, and the item sensor reads empty.
+6. The receiver closes the door.
+7. The system locks the compartment and logs the delivery as successful.
+8. The robot returns to its station (UC-09).
+
+**Alternative Flows:**
+
+- Wrong PIN: the LCD shows the attempts left.
+- Third wrong PIN: the system raises a security alert, keeps the compartment locked, and the robot returns to its station; the sender is alerted.
+- No response within 2 minutes: the robot returns to its station, and the sender is alerted.
+- Item not removed within 2 minutes (door closed): the compartment locks, the robot returns, and the sender is alerted.
+- Door left open: the robot stays in place, sounds its buzzer, and alerts the administrator.
+
+**Exceptions:**
+
+- Lock fails to open: the system reports a fault and alerts the administrator.
+- Keypad or LCD failure: the system alerts the administrator.
+
+### UC-09. Return to Station
+
+**Actors:** None (system use case)
+
+**Description:** The robot returns to its station after a delivery attempt, a cancellation, a blocked path, or a connection loss.
+
+**Preconditions:**
+
+- The delivery has ended or been aborted.
+
+**Postconditions:**
+
+- The robot is parked at its station and idle.
+- If an item is still inside, it is marked "Awaiting retrieval".
+
+**Main Flow:**
+
+1. The robot turns until its IR sensors find the line.
+2. The robot follows the reversed route.
+3. The robot detects the station mark and stops.
+4. The robot enters the idle state, and the website updates its status.
+5. If the item sensor detects an item, the system marks it "Awaiting retrieval" and alerts the sender.
+
+**Alternative Flows:**
+
+- Obstacle detected: see UC-07.
+
+**Exceptions:**
+
+- Line lost: the robot stops, reports a fault, and alerts the administrator.
+- Emergency stop pressed: see UC-15.
+
+### UC-10. Retrieve Returned Item
+
+**Actors:** Sender
+
+**Includes:** UC-01 Login
+
+**Description:** Allows the sender to take back an item that was not delivered.
+
+**Preconditions:**
+
+- The robot is at its station with an item marked "Awaiting retrieval".
+
+**Postconditions:**
+
+- The item is removed, and the compartment is empty, closed, and locked.
+- The robot is idle.
+
+**Main Flow:**
+
+1. The sender logs in and sees the alert.
+2. The sender clicks "Unlock".
+3. The sender opens the door and removes the item.
+4. The item sensor reads empty.
+5. The sender closes the door, and the compartment locks.
+6. The system logs the retrieval.
+
+**Alternative Flows:**
+
+- Door not opened within 60 seconds: the compartment re-locks.
+- Item not removed: the item stays marked "Awaiting retrieval".
+
+**Exceptions:**
+
+- Lock fails to open: the system reports a fault and alerts the administrator.
+
+### UC-11. Monitor Robot
+
+**Actors:** Administrator
+
+**Description:** Allows the administrator to view the robot's live status on the website.
+
+**Preconditions:**
+
+- The administrator is logged in.
+
+**Postconditions:**
+
+- The robot's status is displayed.
+
+**Main Flow:**
+
+1. The administrator opens the status page.
+2. The system shows the state, destination, last junction, battery level, compartment lock state, item presence, and obstacle flag.
+3. The page refreshes at least every 2 seconds.
+
+**Alternative Flows:**
+
+- Robot not connected: the page shows the robot as offline.
+
+**Exceptions:**
+
+- Server error: the system shows an error.
+
+### UC-12. Control Robot
+
+**Actors:** Administrator
+
+**Description:** Allows the administrator to stop, resume, or cancel the robot, and to unlock the compartment as an override.
+
+**Preconditions:**
+
+- The administrator is logged in.
+- The robot is connected and powered.
+
+**Postconditions:**
+
+- The command is executed and logged.
+
+**Main Flow:**
+
+1. The administrator selects a command (stop, resume, cancel, or unlock).
+2. The administrator confirms the command.
+3. The system sends it to the robot.
+4. The robot executes it within 1 second.
+5. The status page updates, and the system logs the command.
+
+**Alternative Flows:**
+
+- Resume after an emergency stop: accepted only after the button is released.
+- Cancel: see UC-05.
+
+**Exceptions:**
+
+- Robot unreachable: the command fails, and the system shows an error.
+- Robot without power: the unlock override is unavailable (known limitation).
+
+### UC-13. View Alerts
+
+**Actors:** Sender, Administrator
+
+**Description:** Allows users to view failure and security alerts on the website.
+
+**Preconditions:**
+
+- The user is logged in.
+
+**Postconditions:**
+
+- The alerts are displayed and can be marked as read.
+
+**Main Flow:**
+
+1. The user opens the alerts page.
+2. The system lists the alerts with type, room, and time.
+3. The user marks an alert as read.
+
+**Alternative Flows:**
+
+- No alerts: the system shows "No alerts".
+
+**Exceptions:**
+
+- Server error: the system shows an error.
+
+### UC-14. View Event Log
+
+**Actors:** Administrator
+
+**Description:** Allows the administrator to review the timestamped event log.
+
+**Preconditions:**
+
+- The administrator is logged in.
+
+**Postconditions:**
+
+- The requested log entries are displayed.
+
+**Main Flow:**
+
+1. The administrator opens the event log page.
+2. The administrator filters by event type or date.
+3. The system displays the matching entries.
+
+**Alternative Flows:**
+
+- No matching entries: the system shows "No events found".
+
+**Exceptions:**
+
+- Storage error: the system shows an error.
+
+### UC-15. Emergency Stop
+
+**Actors:** Any person at the robot
+
+**Description:** A latching emergency stop button cuts motor power immediately.
+
+**Preconditions:**
+
+- The robot is powered.
+
+**Postconditions:**
+
+- The motors are stopped, the robot is in a fault state, and the event is logged.
+
+**Main Flow:**
+
+1. A person presses the emergency stop button.
+2. The hardware cuts motor power.
+3. The ESP32 detects the button and enters the fault state.
+4. The LCD and website show "Emergency stop", and the administrator is alerted.
+
+**Alternative Flows:**
+
+- The button is released and the administrator resumes: the robot continues its previous task.
+
+**Exceptions:**
+
+- Commands received while the button is latched: the robot stays stopped.
+
+---
+
+## UML Class Diagram
+
+![[class-diagram.png]]
+
+---
+
+## State Diagram
+
+![[state-diagram.png]]
+
+---
+
+## Sequence Diagram
+
+![[sequence-diagrams.png]]
+
+---
+
+## Block and FreeRTOS Task Diagram
+
+![[block-and-task-diagram.png]]
+
+---
+
+## Scenarios
+
+The scenarios below assume one hotel floor with a taped comb route. The station is at the start of the main corridor. Room A branches left at junction 1, Room B branches right at junction 2, and Room C is at the end of the corridor. A laptop connected to the robot's access point runs the website.
+
+**Scenario 1: Normal delivery**
+
+1. A guest phones the front desk, and staff record the request on the queue page.
+2. The sender logs into the website, selects the room, and clicks "Unlock".
+3. The sender opens the door, places the item inside within 60 seconds, and closes the door.
+4. The item sensor detects the item, and the compartment locks.
+5. The robot departs, follows the tape, and takes the turns stored for that room. The website shows its progress.
+6. At the room mark, the robot stops, sounds the buzzer, and the LCD prompts for a PIN.
+7. The guest enters their 4-digit PIN within 2 minutes, and the compartment unlocks.
+8. The guest removes the item and closes the door. The item sensor reads empty, and the compartment locks.
+9. The delivery is logged as successful, and the robot returns to its station.
+
+**Scenario 2: Obstacle on the route**
+
+1. The robot detects a person 20 cm ahead and stops.
+2. The person stays for more than 3 seconds, so the robot checks its side clearance and sidesteps.
+3. The robot rejoins the line within 5 seconds and continues.
+4. If it cannot sidestep, it stops and waits. If the path stays blocked for 30 seconds, it returns to its station with the item locked and alerts the sender.
+
+**Scenario 3: Receiver does not respond**
+
+1. The robot arrives and sounds the buzzer.
+2. No one enters a PIN within 2 minutes.
+3. The robot returns to its station with the item locked and alerts the sender.
+4. The sender logs in and unlocks the compartment to retrieve the item.
+
+**Scenario 4: Wrong PIN entered three times**
+
+1. Someone enters a wrong PIN three times.
+2. The system raises a security alert, and the compartment stays locked.
+3. The robot returns to its station, and the sender is alerted.
+
+**Scenario 5: Item not collected**
+
+1. The receiver enters the correct PIN, and the compartment unlocks.
+2. The item is still inside after 2 minutes, with the door closed.
+3. The compartment locks, the robot returns to its station, and the sender is alerted.
+4. If the door was left open, the robot stays in place, sounds the buzzer, and alerts the administrator.
+
+**Scenario 6: Sender login lockout**
+
+1. A user enters a wrong password three times.
+2. The account locks for 5 minutes, and a security alert is raised.
+
+**Scenario 7: Cancelling a delivery**
+
+1. A sender cancels a dispatch before the robot departs, and the robot stays at its station.
+2. The administrator cancels a delivery mid-trip, and the robot returns to its station with the item locked.
+
+**Scenario 8: Administrator oversight**
+
+1. The administrator watches the robot's state, destination, last junction, battery level, compartment state, item presence, and obstacle flag on the status page.
+2. The administrator stops and resumes the robot, or unlocks the compartment as an override while the robot is powered.
+3. The administrator adds a new guest with a room number and PIN, and reviews the event log.
+
+**Scenario 9: Emergency stop**
+
+1. A staff member presses the emergency stop button.
+2. Motor power is cut, the robot enters a fault state, and the website shows it.
+3. The robot stays stopped until the button is released and the administrator presses "Resume".
+
+**Scenario 10: Connection loss**
+
+1. The laptop moves out of range during a delivery.
+2. The robot receives no heartbeat for 5 seconds and returns to its station, including if it was waiting at a room.
+
+**Scenario 11: Loading problems**
+
+1. The sender clicks "Unlock" but never opens the door, so the compartment re-locks after 60 seconds.
+2. The sender opens the door but does not close it within 60 seconds, so the buzzer sounds, the sender is alerted, and the dispatch is cancelled.
+3. The sender closes the door with nothing inside, so the robot does not depart. _(Handling to be decided.)_
+
+---
+
+## Optional Features
+
+These features were discussed but left out of the core scope. Some can be added if time allows.
+
+1. **Machine learning with Edge Impulse (instructor's suggestion):** A camera board running an Edge Impulse model for obstacle or person detection, destination marker recognition, or vision-based route following. This needs a second ESP32 with a camera, and the FreeRTOS waiver for ML projects should be confirmed with the instructor.
+2. **Manual drive:** The administrator drives the robot from the website.
+3. **Estimated time of arrival:** An ETA shown on the website or the LCD.
+4. **Charging port:** Manual plug-in charging at the station (the alternative is parking only, with batteries charged or swapped by hand).
+5. **Automatic docking or wireless charging:** The robot charges itself at the station.
+6. **Configurable rooms and routes:** The administrator adds rooms and edits the route table from the website instead of the firmware.
+7. **Delivery scheduling:** Deliveries dispatched automatically at set times.
+8. **Low-battery return:** The robot returns to its station automatically when the battery is low.
+9. **Item tamper alert:** A security alert if the item disappears mid-trip while the compartment is locked.
+10. **Credential hashing and encrypted communication:** Hashed passwords and PINs, and encrypted traffic between the laptop and the robot.
+11. **Intrusion detection and tamper-proof logging:** Detection of suspicious access, and a hash-chained or blockchain-based event log.
+12. **Mechanical override:** A hidden mechanical key or a fail-safe lock, so the compartment can be opened if the robot loses power.
+13. **External notifications:** SMS, email, or push notifications to senders and receivers.
+14. **RFID (dropped):** Destination tags for arrival detection and ETA progress, or receiver cards for unlocking.
+15. **Encoders or IMU:** Wheel encoders or an IMU for more accurate turns and distance measurement.
+16. **Environment mapping:** Learning or mapping the building (SLAM) instead of following tape.
+17. **Multi-floor operation:** Elevator integration to deliver across floors.
+18. **Request priority:** Automatic ordering of queued requests by priority.
+
+---
+
+## Hardware List
+
+ملاحظة: مو شرط كل شي نستعمله فقط هنا كل القطع الي ممكن تكون موجودة في البروجكت
+
+**Already owned**
+
+|Component|Qty|Notes|
+|---|---|---|
+|TT gear motors|4|Drive motors|
+|Mecanum wheels|4|Omnidirectional movement for sidestepping|
+|L298N motor drivers|2|Two motors per driver|
+|ESP32 development boards|2|Main controller plus spare or second board|
+|HC-SR04 ultrasonic sensor|1|Forward obstacle detection|
+|Arduino UNO, Arduino Nano, Raspberry Pi Pico|1 each|Bench testing|
+|Generic sensor kit|1|Check for IR modules usable as item or line sensors|
+|3D printer|1|Chassis parts, mounts, compartment|
+|Soldering kit, oscilloscope, multimeter|1 each|Assembly and testing|
+|Breadboards and jumper wires|Several|Prototyping|
+
+**Navigation and sensing (to buy)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|IR line sensor array, 5-channel|1 (+1 spare)|Five channels distinguish junctions from straight line|
+|Side distance sensors|2|For sidestep clearance: two more HC-SR04 or VL53L0X time-of-flight sensors|
+|Spare HC-SR04|1|Cheap critical part|
+|Voltage dividers or logic level shifter|As needed|HC-SR04 echo pins output 5 V, and ESP32 pins are 3.3 V|
+
+**Compartment (to buy)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|Electronic lock|1|12 V solenoid lock with a MOSFET module and flyback diode, or a servo-driven latch|
+|Door sensor|1|Reed switch with magnet, or a microswitch|
+|Item-presence sensor|1 or 2|_To be decided:_ IR proximity module, load cell (1–5 kg) with HX711 amplifier, or force-sensitive pad|
+|Compartment box and hinges|1|3D printed or bought|
+
+**User interface (to buy)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|4×4 matrix keypad|1|Receiver PIN entry|
+|LCD with I2C backpack|1|16×2 or 20×4; 20×4 fits status, prompts, and battery together|
+|I2C GPIO expander (PCF8574)|1|Saves ESP32 pins for the keypad|
+|Active buzzer|1|Arrival and warning sounds|
+
+**Safety and power (to buy)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|Latching emergency stop button|1|Rated for the motor current, wired in the motor power line|
+|Main power switch|1||
+|Inline fuse and holder|1 (+ spare fuses)|Protects the battery and wiring|
+|Battery pack|1 (+1 spare if parking only)|For example 2S Li-ion 18650 with protection board; match to motors and lock voltage|
+|Battery charger|1|Matched to the battery type|
+|Buck converter, 5 V, ≥ 3 A|1|Powers the ESP32, LCD, servo, and sensors separately from the motors|
+|Boost converter to 12 V|1|Only if using a 12 V solenoid with a lower-voltage battery|
+|Bulk and ceramic capacitors|Several|470–1000 µF near the drivers, 0.1 µF near logic, to stop motor noise resetting the ESP32|
+|Battery-measurement resistors|2|Voltage divider into an ESP32 analog pin for the battery display|
+|Charging port (DC jack)|1|Only if manual plug-in charging is chosen|
+|XT60 or similar power connectors|2–4||
+
+**Chassis and assembly (to buy)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|Chassis plate|1|Acrylic, aluminum, or 3D printed|
+|Motor brackets and wheel couplers|4 each|Check fit between mecanum wheels and TT motor shafts|
+|M3 standoffs, screws, and nuts|1 set||
+|Perfboard and header pins|Several|Moving from breadboard to soldered wiring for vibration resistance|
+|Wire (18–22 AWG), heat shrink, screw terminals|1 set each||
+|JST or Dupont connectors|1 set|Detachable connections between modules|
+|Zip ties and mounting tape|1 set each||
+
+**Track and computing**
+
+|Component|Qty|Notes|
+|---|---|---|
+|Floor tape|2–3 rolls|Strong contrast with the floor; also used for junction, room, and station marks|
+|Laptop|1|Owned; hosts the website and connects to the robot's access point|
+|USB Wi-Fi adapter|1|Optional; gives the laptop internet while it is on the robot's network|
+|USB cables for ESP32 programming|2||
+
+**Optional (only if the feature is chosen)**
+
+|Component|Qty|Notes|
+|---|---|---|
+|Camera board for Edge Impulse|1|An Edge Impulse supported ESP32 camera board, with a microSD card if needed|
+|IMU (for example MPU6050) or wheel encoders|1 / 4|More accurate turns and distance|
+|RFID reader (RC522) and tags|1 + tags|Dropped, listed for completeness|
+
+**Before buying:** count the ESP32 pins needed by the two motor drivers, IR array, three distance sensors, keypad, LCD, lock, door sensor, item sensor, buzzer, e-stop, and battery measurement. If they exceed what one ESP32 provides, use the I2C expander or split the work across the second ESP32.
