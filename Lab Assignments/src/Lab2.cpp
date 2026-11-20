@@ -3,17 +3,22 @@
 #include <queue.h>
 
 // 74HC595 pins
-const int DATA_PIN  = A0;
-const int LATCH_PIN = A1;
-const int CLOCK_PIN = A2;
+const uint8_t DATA_PIN  = A0;
+const uint8_t LATCH_PIN = A1;
+const uint8_t CLOCK_PIN = A2;
 
-// Button pins
-const int BTN_RED   = 5;   // count up
-const int BTN_GREEN = 4;   // count down
-const int BTN_BLUE  = 3;   // reset
+// Button pins (active low, internal pull-ups)
+const uint8_t BTN_RED   = 5;   // Count up
+const uint8_t BTN_GREEN = 4;   // Count down
+const uint8_t BTN_BLUE  = 3;   // Reset
 
-// 7-segment codes for 0-9
-const byte DIGITS[10] = {
+// Queue commands
+const uint8_t CMD_UP    = 1;
+const uint8_t CMD_DOWN  = 2;
+const uint8_t CMD_RESET = 3;
+
+// Common-anode 7-segment codes for 0-9
+const uint8_t DIGITS[10] = {
   0b11000000, // 0
   0b11111001, // 1
   0b10100100, // 2
@@ -26,12 +31,15 @@ const byte DIGITS[10] = {
   0b10010000  // 9
 };
 
+// Use at least 1 tick so lower-priority tasks get CPU time.
+const TickType_t POLL_TICKS = 1;
+
 QueueHandle_t cmdQueue;
 
-// Show a 2-digit number on the displays
-void displayNumber(int num) {
-  int tens  = num / 10;
-  int units = num % 10;
+// Display the two-digit number
+void displayNumber(uint8_t num) {
+  uint8_t tens  = num / 10;   // Left digit
+  uint8_t units = num % 10;   // Right digit
 
   digitalWrite(LATCH_PIN, LOW);
   shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[units]);
@@ -39,72 +47,60 @@ void displayNumber(int num) {
   digitalWrite(LATCH_PIN, HIGH);
 }
 
-// Task 1: detect a button press and send a command to the queue
-void read_swithces(void *pvParameters) {
-  int cmd;
+
+// vTaskDelay is used instead of delay() so the CPU is released to other tasks while waiting.
+bool buttonPressed(uint8_t pin) {
+  if (digitalRead(pin) == LOW) {  // Push buttons are active low
+    vTaskDelay(pdMS_TO_TICKS(50)); // Ignore press bounce
+
+    if (digitalRead(pin) == LOW) {
+      while (digitalRead(pin) == LOW) {  // Wait until button is released
+        vTaskDelay(POLL_TICKS);
+      }
+      vTaskDelay(pdMS_TO_TICKS(50)); // Ignore release bounce
+      return true;
+    }
+  }
+  return false;
+}
+
+// Task 1: periodically poll the buttons and send a command on each press
+void read_switches(void *pvParameters) {
+  (void) pvParameters;
+  uint8_t cmd;
 
   for (;;) {
-    cmd = 0;
-
-    if (digitalRead(BTN_RED) == LOW) {
-      vTaskDelay(pdMS_TO_TICKS(50));          // debounce
-      if (digitalRead(BTN_RED) == LOW) {
-        cmd = 1;
-        xQueueSend(cmdQueue, &cmd, 0);
-        while (digitalRead(BTN_RED) == LOW) {  // wait for release
-          vTaskDelay(pdMS_TO_TICKS(10));
-        }
-        vTaskDelay(pdMS_TO_TICKS(50));
-      }
+    if (buttonPressed(BTN_RED)) {
+      cmd = CMD_UP;
+      xQueueSend(cmdQueue, &cmd, 0);
+    }
+    if (buttonPressed(BTN_GREEN)) {
+      cmd = CMD_DOWN;
+      xQueueSend(cmdQueue, &cmd, 0);
+    }
+    if (buttonPressed(BTN_BLUE)) {
+      cmd = CMD_RESET;
+      xQueueSend(cmdQueue, &cmd, 0);
     }
 
-    if (digitalRead(BTN_GREEN) == LOW) {
-      vTaskDelay(pdMS_TO_TICKS(50));
-      if (digitalRead(BTN_GREEN) == LOW) {
-        cmd = 2;
-        xQueueSend(cmdQueue, &cmd, 0);
-        while (digitalRead(BTN_GREEN) == LOW) {
-          vTaskDelay(pdMS_TO_TICKS(10));
-        }
-        vTaskDelay(pdMS_TO_TICKS(50));
-      }
-    }
-
-    if (digitalRead(BTN_BLUE) == LOW) {
-      vTaskDelay(pdMS_TO_TICKS(50));
-      if (digitalRead(BTN_BLUE) == LOW) {
-        cmd = 3;
-        xQueueSend(cmdQueue, &cmd, 0);
-        while (digitalRead(BTN_BLUE) == LOW) {
-          vTaskDelay(pdMS_TO_TICKS(10));
-        }
-        vTaskDelay(pdMS_TO_TICKS(50));
-      }
-    }
-
-    vTaskDelay(pdMS_TO_TICKS(10));   // let other tasks run
+    vTaskDelay(POLL_TICKS); // Polling period (1 tick), lets other tasks run
   }
 }
 
-// Task 2: wait for a command and update the display
+// Task 2: block until a command arrives, then update the count and display
 void update_count(void *pvParameters) {
-  int count = 0;
-  int cmd;
+  (void) pvParameters;
+  uint8_t count = 0;
+  uint8_t cmd;
 
-  displayNumber(count);
+  displayNumber(count); // Display the initial number 00
 
   for (;;) {
     if (xQueueReceive(cmdQueue, &cmd, portMAX_DELAY) == pdPASS) {
-      if (cmd == 1) {
-        count++;
-        if (count > 99) count = 0;
-      }
-      else if (cmd == 2) {
-        count--;
-        if (count < 0) count = 99;
-      }
-      else if (cmd == 3) {
-        count = 0;
+      switch (cmd) {
+        case CMD_UP:    count = (count + 1) % 100;  break; // 99 -> 0
+        case CMD_DOWN:  count = (count + 99) % 100; break; // 0 -> 99
+        case CMD_RESET: count = 0;                  break;
       }
       displayNumber(count);
     }
@@ -120,12 +116,15 @@ void setup() {
   pinMode(BTN_GREEN, INPUT_PULLUP);
   pinMode(BTN_BLUE, INPUT_PULLUP);
 
-  cmdQueue = xQueueCreate(10, sizeof(int));
+  cmdQueue = xQueueCreate(10, sizeof(uint8_t));
 
-  xTaskCreate(read_swithces, "read_swithces", 128, NULL, 2, NULL);
-  xTaskCreate(update_count, "update_count", 128, NULL, 1, NULL);
+  if (cmdQueue != NULL) {
+    xTaskCreate(read_switches, "read_switches", 192, NULL, 2, NULL);
+    xTaskCreate(update_count,  "update_count",  192, NULL, 1, NULL);
+  }
+  
 }
 
 void loop() {
-  // empty, FreeRTOS tasks do the work
+  // Empty
 }
