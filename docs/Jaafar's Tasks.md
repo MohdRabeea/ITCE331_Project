@@ -76,23 +76,31 @@ Give your AI **both files**: this brief and the `Requirement Documentation`.
 All grounds connected together (battery, drivers, buck, ESP32, sensors).
 ```
 
-- The **e-stop cuts only the motors**; the ESP32 stays on so it can report the fault. Add a sense wire from the motor side of the e-stop to **GPIO 15** through a voltage divider (high = released). The e-stop can come later (Phase 4), but leave room for it in the wiring.
+- The **e-stop cuts only the motors**; the ESP32 stays on so it can report the fault. Add a sense wire from the motor side of the e-stop to **GPIO 40** through a voltage divider (high = released). The e-stop can come later (Phase 4), but leave room for it in the wiring.
 - Do **not** power the ESP32 from the L298N's 5 V output. Use the buck converter.
-- **Battery measurement:** battery + → 10 kΩ → **GPIO 36** → 4.7 kΩ → GND. (8.4 V full charge gives about 2.7 V at the pin; safe.)
-- **E-stop sense:** motor side of the e-stop → 10 kΩ → **GPIO 15** → 4.7 kΩ → GND.
+- **Battery measurement:** battery + → 10 kΩ → **GPIO 1** → 4.7 kΩ → GND. (8.4 V full charge gives about 2.7 V at the pin; safe.)
+- **E-stop sense:** motor side of the e-stop → 10 kΩ → **GPIO 40** → 4.7 kΩ → GND.
 - Use screw terminals and short, fixed wires, not loose jumpers. Loose wires cause fake faults during testing.
 
-**Signal pins (ESP32)**
+**Signal pins (robot board: Jaafer's ESP32-S3 DevKit)**
+
+Never use GPIO 0, 3, 45, 46 (boot pins), 19, 20 (USB), 35–37 (PSRAM), 38 or 48 (RGB LED). Spare pins: 2, 41, 42.
 
 |Part|Connect to|
 |---|---|
-|Driver A (left side): front-left motor IN1/IN2, rear-left IN3/IN4|GPIO 25, 26 / 27, 13|
-|Driver B (right side): front-right IN1/IN2, rear-right IN3/IN4|GPIO 16, 17 / 18, 19|
-|IR sensors S1 (left) → S5 (right)|GPIO 34, 35, 39 (VN), 32, 33|
-|HC-SR04 TRIG / ECHO|GPIO 23 / 14|
+|Driver A (left side): front-left motor IN1/IN2, rear-left IN3/IN4|GPIO 4, 5 / 6, 7|
+|Driver B (right side): front-right IN1/IN2, rear-right IN3/IN4|GPIO 15, 16 / 17, 18|
+|IR sensors S1 (left) → S5 (right)|GPIO 10, 11, 12, 13, 14|
+|HC-SR04 TRIG / ECHO|GPIO 21 / 47|
+|I²C SDA / SCL (LCD, expanders, VL53L0X)|GPIO 8 / 9|
+|Servo (compartment lock)|GPIO 39|
 
+- **Don't solder wires directly onto the ESP32's pins.** Use Dupont connectors or a female-header socket so the board can be unplugged.
+- Connect **all grounds together** (ESP32, both L298Ns, battery −).
+- Follow this pin table. If a pin can't be used, **ask Mohammed before choosing another one**: some pins break booting, USB or Wi-Fi readings.
+- **Before wiring GPIO 39, 40 and 47:** confirm they exist on your board's headers and tell Mohammed.
 - Keep the **ENA/ENB jumpers ON** on both L298N boards.
-- **HC-SR04 ECHO needs a voltage divider** (1 kΩ + 2 kΩ) before GPIO 14. The ESP32 is damaged by 5 V.
+- **HC-SR04 ECHO needs a voltage divider** (1 kΩ + 2 kΩ) before GPIO 47. The ESP32 is damaged by 5 V.
 - Power the IR sensors from **3.3 V**, not 5 V.
 - If the IR sensors are **5 separate modules** (not one 5-channel board): mount them in one printed bar, evenly spaced about **15 mm** apart, and set each one's sensitivity knob the same way on the tape.
 - If a wheel spins the wrong way, tell Mohammed. It's fixed in code, so don't rewire it.
@@ -148,4 +156,4 @@ Firmware, the website, choosing or changing pins, changing the track layout. If 
 
 ## Instructions for your AI assistant
 
-> You are helping Jaafer with the hardware of a student delivery robot (ESP32, 4 TT motors with mecanum wheels, 2 L298N drivers, 5-channel IR line sensor, HC-SR04, 2S Li-ion battery, 5 V buck converter). His scope is the printed chassis, wiring, power, 3D-printed parts, ordering hardware parts, and documenting the hardware. Keep answers practical and step by step; he is comfortable with PCBs and 3D printing but less with programming and Git. Do not change the pin assignments, the track layout or the dates in this brief. If a suggestion would change any of them, say so clearly and tell him to check with Mohammed first. Do not write firmware or website code for him; that belongs to his teammates. Treat the attached Requirement Documentation as the project scope: do not add features that are not in it, and treat its Optional Features as out of scope. Where it conflicts with this brief, follow this brief. When Jaafer is stuck or unsure what to do next, find where he is in the task table, give him the next single step, and tell him how to check that it worked before moving on.
+> You are helping Jaafer with the hardware of a student delivery robot (ESP32-S3 DevKit, 4 TT motors with mecanum wheels, 2 L298N drivers, 5-channel IR line sensor, HC-SR04, 2S Li-ion battery, 5 V buck converter). His scope is the printed chassis, wiring, power, 3D-printed parts, ordering hardware parts, and documenting the hardware. Keep answers practical and step by step; he is comfortable with PCBs and 3D printing but less with programming and Git. Do not change the pin assignments, the track layout or the dates in this brief. If a suggestion would change any of them, say so clearly and tell him to check with Mohammed first. Do not write firmware or website code for him; that belongs to his teammates. Treat the attached Requirement Documentation as the project scope: do not add features that are not in it, and treat its Optional Features as out of scope. Where it conflicts with this brief, follow this brief. When Jaafer is stuck or unsure what to do next, find where he is in the task table, give him the next single step, and tell him how to check that it worked before moving on.

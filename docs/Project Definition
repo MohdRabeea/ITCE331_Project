@@ -1,0 +1,89 @@
+# Embedded Systems Project Plan
+
+## 1. Project Requirements and Constraints
+
+Based on the instructor's guidelines, the project must adhere to the following parameters:
+
+- **Core Technologies:** The project will be developed using Arduino Embedded C/C++, primarily utilizing either the Arduino UNO or ESP32 microcontrollers. You can choose any MCU as the base of your project.
+- **Operating System:** The use of _FreeRTOS is strictly mandatory_. You must demonstrate your understanding of FreeRTOS and its API functions. _(Note: The previously stated Machine Learning exemption is invalid; FreeRTOS cannot be waived under the instructor's rules)._
+- **Implementation Standard:** The system can be implemented in a simulator or using hardware. _(Note: Purely simulation-based projects are officially permitted, contrary to your initial constraint)._
+- **Manufacturing Exemption:** Custom PCB fabrication and 3D printing are _optional_. Standard prototyping using breadboards is fully acceptable for the final submission.
+- **Final Deliverables:** Each group must deliver source code and simulation files, a soft copy of the project report, and a demonstration of the project through a presentation.
+- **Report Requirements:** The final written report must include a concise title (less than 15 words), a table of contents, objectives, a research plan, an introduction containing 3-5 keywords, a design and simulations section featuring software screenshots, an implementation section detailing results with figures, and a conclusion.
+- **Timeline:** The team has a development window of _1 to 1.5 months_ before the final presentations.
+
+## 2. Proposed Idea: Autonomous Indoor Delivery Robot
+
+**Project Overview:** The proposed project involves designing and developing an autonomous indoor delivery robot capable of transporting small items between predefined locations without requiring continuous human control. The robot will use sensors to navigate indoor environments, detect and avoid obstacles, and reach its assigned destination safely.
+
+**Technical Components:** The system combines embedded hardware, control systems, and networking. The ESP32 will serve as the main controller managing sensor inputs and motor outputs. Key features include obstacle detection, autonomous navigation, and a web-based interface allowing users to request deliveries and monitor the robot's status. The system will demonstrate the use of MCU peripherals, specifically motors and sensors, fulfilling the hardware component requirements.
+
+**Potential Applications:** The robot has practical use cases in various environments, such as transporting medical supplies in hospitals, delivering amenities in hotels, or moving documents and small tools across university campuses and corporate offices.
+
+**Expected Outcome:** A functional hardware prototype capable of autonomously transporting small items between predefined indoor destinations while actively avoiding obstacles. Future scalable features could include delivery scheduling, battery monitoring, and secure package access.
+## 3. Team Availability and Bottlenecks (November)
+
+All three team members have significant academic and extracurricular commitments throughout November. The following schedule outlines known midterms, quizzes, assignments, and hackathons.
+
+_Note: Dates marked with a "Conflict" indicate days where multiple members are busy. November 22 is a critical blackout date for the entire team. Major project milestones and hardware integration should not be scheduled on these overlapping dates._
+
+| **Date**   | **Jaafer's Commitments** | **Talal's Commitments**            | **Mohamed's Commitments** | **Conflict Status** |
+| ---------- | ------------------------ | ---------------------------------- | ------------------------- | ------------------- |
+| **Nov 29** | ITCE331 Lab  Test        | ITCE331 Lab  Test + ITCE450 Quiz 2 | ITCE331 Lab  Test         |                     |
+| **Dec 6**  | Test 2                   |                                    |                           |                     |
+| **Dec 7**  |                          | ITCE400 Quiz 3                     | ITCE400 Quiz 3            |                     |
+
+### Research Plan and Task Distribution
+
+To meet the instructor's report objectives, a formal research plan including a table of tasks, a timeline, and task distribution among members is required. Use the table below to fulfill this requirement.
+
+| **Task**                                           | **Assigned Member(s)** | **Target Deadline** |
+| -------------------------------------------------- | ---------------------- | ------------------- |
+| **System Design & Simulation Layout**              |                        |                     |
+| **FreeRTOS Code Implementation**                   |                        |                     |
+| **Hardware Assembly & Testing**                    |                        |                     |
+| **Report Writing (Objectives, Intro, Conclusion)** |                        |                     |
+| **Presentation Slides & Demo Prep**                |                        |                     |
+
+## 4. Hardware and Tools Inventory
+
+### Core Hardware Components
+
+- **4 × DC Gear Motors (TT Motors):** Yellow geared DC motors providing the torque needed to drive the chassis and control wheel velocity.
+- **4 × Mecanum Wheels:** Specialized omnidirectional wheels with angled rollers, enabling full 2D movement (forward, backward, sideways, and diagonal strafing)  
+- **2 × L298N Motor Driver Modules:** Dual H-bridge motor drivers that accept PWM control signals from the microcontroller to regulate the direction and speed of all four motors (two motors driven per module).
+- **1 × ESP32 Development Board:** Dual-core 32-bit microcontroller featuring integrated Wi-Fi and Bluetooth; acts as the primary system controller handling sensor data, freeRTOS tasks, motor control, and web interaction.
+- **1 × HC-SR04 Ultrasonic Sensor:** Distance-measuring sensor using acoustic pulses to identify nearby obstacles and prevent collisions during navigation.
+
+### Additional Spares and Bench Tools Currently Available
+
+#### Spare Microcontrollers
+
+- **Arduino UNO R3 Board:** 8-bit ATmega328P microcontroller board useful as a secondary controller or for isolated bench testing of individual sensors and motor drivers.
+- **Arduino Nano Board:** Compact 8-bit board ideal for breadboard-friendly prototyping or lightweight auxiliary processing tasks.
+- **Additional ESP32 Development Board:** Reserve unit available for concurrent software development, testing network features separately, or serving as an immediate backup.
+- **Raspberry Pi Pico:** RP2040 dual-core ARM Cortex-M0+ board available if higher-speed auxiliary processing or dual-core tasks are explored.
+
+#### Prototyping & Laboratory Tools
+
+- **3D Printer:** FDM printer available for custom-fabricating structural mounts, sensor brackets, or protective enclosures for board electronics.
+- **Soldering Kit:** Iron and accessories for assembling permanent header pins, making secure wire splices, and repairing loose motor connections.
+- **Oscilloscope (Hantek DSO2D15):** 2-channel benchtop oscilloscope used to analyze PWM signals, verify signal integrity, troubleshoot sensor communication buses (I2C/SPI), and trace power noise issues.
+- **Digital Multimeter:** Diagnostic meter used to measure supply voltages, current draw, wire continuity, and verify circuit connections.
+
+#### Basic Electronics & Consumables
+
+- **Breadboards:** Solderless grid boards for rapidly building and testing circuits without permanent connections.
+- **Jumper Wires:** Male-to-Male, Male-to-Female, and Female-to-Female wires used to quickly connect microcontrollers, drivers, and sensors.
+- **Generic Sensor Kit:** Assortment of auxiliary sensors (e.g., infrared, optical, temperature, sound) available to expand robot telemetry or safety features if needed.
+
+## 5. Software Stack
+
+- **Simulation Software (New Requirement):** A circuit simulator (such as Wokwi or Proteus) must be utilized, as the project deliverables require submitting simulation files. The final report must also include a "Design & Simulations" section that contains screenshots directly from the simulation software.
+- **VS Code + Git:** VS Code will be used as the primary IDE for writing C/C++ firmware. Git will be utilized locally to track code changes, allowing the team to version their work, test new features safely, and revert to previous states if a bug is introduced.
+- **GitHub:** Serves as the central remote repository. Pushing Git commits to GitHub ensures all team members are always synchronized with the latest working codebase and provides a secure cloud backup for all project files.
+- **Canva:** Will be used to collaboratively design the final presentation slides. If the project timeline becomes too tight, the team will leverage Canva's AI features or other slide generation tools to accelerate presentation creation.
+- **Overleaf:** A collaborative LaTeX editor that will be used to draft and format the final comprehensive report, preventing formatting issues and version conflicts between members.
+- **OneDrive**: Serves as the central cloud storage for all non-code project assets, including photos, hardware diagrams, component datasheets, and final report documents.
+- **Discord:** The primary platform for holding structured meetings, discussing technical challenges, and screen-sharing during debugging sessions.
+- **WhatsApp:** A dedicated group chat strictly for quick updates, urgent coordination, and immediate day-to-day communication.
