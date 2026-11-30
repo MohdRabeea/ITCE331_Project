@@ -2,7 +2,7 @@
 
 ## Project Description
 
-The Autonomous Indoor Delivery Robot transports small items between a base station and rooms on a single floor of a building such as a hotel, hospital ward, or office. A staff member (the sender) logs into a website hosted on a laptop, which communicates with the robot over the robot's own ESP32 Wi-Fi access point. The sender selects the destination room, unlocks the robot's compartment from the website, loads the item, and closes the door. Once an item-presence sensor confirms the item is inside and the compartment is closed and locked, the robot departs. It follows a taped route on the floor using IR line sensors, takes the correct turns at junctions from a stored route table, and uses an ultrasonic sensor to detect obstacles, stopping and sidestepping around them with its mecanum wheels. On arrival, the robot sounds a buzzer, and the receiver (for example, a hotel guest) enters a personal PIN on the robot's keypad, guided by an LCD screen, to unlock the compartment and collect the item. The robot then returns to its station. If the receiver does not respond, enters the wrong PIN, or does not collect the item, the robot returns with the item locked inside and alerts the sender on the website. An administrator monitors and controls the robot from the website, manages user accounts and PINs, and reviews a timestamped event log. A physical emergency stop button and an automatic return on connection loss provide safety. The firmware runs on an ESP32 using Arduino C++ and FreeRTOS, and the prototype demonstrates deliveries to three rooms on a comb-shaped route.
+The Autonomous Indoor Delivery Robot transports small items between a base station and rooms on a single floor of a building such as a hotel, hospital ward, or office. A staff member (the sender) logs into a website hosted on a laptop, which communicates with the robot over the robot's own ESP32 Wi-Fi access point. The sender selects the destination room, unlocks the robot's compartment from the website, loads the item, and closes the door. Once an item-presence sensor confirms the item is inside and the compartment is closed and locked, the robot departs. It follows a taped route on the floor using IR line sensors, takes the correct turns at junctions from a stored route table, and uses an ultrasonic sensor to detect obstacles, stopping and sidestepping around them with its mecanum wheels. On arrival, the robot sounds a buzzer, and the receiver (for example, a hotel guest) enters a personal PIN on the robot's keypad, guided by an LCD screen, to unlock the compartment and collect the item. The robot then returns to its station. If the receiver does not respond, enters the wrong PIN, or does not collect the item, the robot returns with the item locked inside and alerts the sender on the website. An administrator monitors and controls the robot from the website, manages user accounts and PINs, and reviews a timestamped event log. A physical latching emergency stop switch and an automatic return on connection loss provide safety. The firmware runs on an ESP32 using Arduino C++ and FreeRTOS, and the prototype demonstrates deliveries to three rooms on a comb-shaped route.
 
 ---
 
@@ -80,7 +80,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **FR-36. LCD display:** The robot's LCD shows its state, receiver prompts (enter PIN, attempts left, time left), and the battery level.
 
-**FR-37. Emergency stop:** A latching emergency stop button cuts motor power. The robot enters a fault state, the website shows it, and the robot stays stopped until the button is released and the administrator resumes it.
+**FR-37. Emergency stop:** A latching emergency stop switch cuts motor power. The robot enters a fault state, the website shows it, and the robot stays stopped until the switch is reset and the administrator resumes it.
 
 **FR-38. Connection loss:** If the robot receives no heartbeat from the laptop for 5 seconds during a delivery, it returns to its station.
 
@@ -102,7 +102,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **NFR-07. Security:** Each receiver must have a unique 4-digit PIN, and each sender a unique account. Sender and administrator functions must be separated by role. Credentials are stored without hashing or encryption as a known limitation of the prototype.
 
-**NFR-08. Safety:** The emergency stop must cut motor power in hardware, independently of the firmware. The robot must never move with the compartment open or unlocked, and obstacle detection must stay active during sidestepping and the return trip.
+**NFR-08. Safety:** The emergency stop must cut motor power in hardware, independently of the firmware. The robot must never move with the compartment open or unlocked, and obstacle detection must stay active in the direction of travel during sidestepping and the return trip.
 
 **NFR-09. Reliability:** The robot must complete at least 9 of 10 consecutive deliveries to each room and detect junctions correctly in at least 19 of 20 passes.
 
@@ -379,8 +379,8 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 1. The robot stops, and the website shows the obstacle flag.
 2. The robot waits 3 seconds.
 3. If the obstacle has cleared, the robot resumes.
-4. Otherwise, the robot checks for side clearance and that it is not near a junction.
-5. The robot sidesteps around the obstacle.
+4. Otherwise, the robot turns its ultrasonic sensor left and right to check for side clearance, and checks that it is not near a junction.
+5. The robot sidesteps around the obstacle, pointing the ultrasonic sensor in its direction of travel.
 6. The robot rejoins the line within 5 seconds and resumes.
 
 **Alternative Flows:**
@@ -554,7 +554,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **Alternative Flows:**
 
-- Resume after an emergency stop: accepted only after the button is released.
+- Resume after an emergency stop: accepted only after the switch is reset.
 - Cancel: see UC-05.
 
 **Exceptions:**
@@ -622,7 +622,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **Actors:** Any person at the robot
 
-**Description:** A latching emergency stop button cuts motor power immediately.
+**Description:** A latching emergency stop switch cuts motor power immediately.
 
 **Preconditions:**
 
@@ -634,18 +634,18 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **Main Flow:**
 
-1. A person presses the emergency stop button.
+1. A person switches off the emergency stop switch.
 2. The hardware cuts motor power.
-3. The ESP32 detects the button and enters the fault state.
+3. The ESP32 detects the switch and enters the fault state.
 4. The LCD and website show "Emergency stop", and the administrator is alerted.
 
 **Alternative Flows:**
 
-- The button is released and the administrator resumes: the robot continues its previous task.
+- The switch is reset and the administrator resumes: the robot continues its previous task.
 
 **Exceptions:**
 
-- Commands received while the button is latched: the robot stays stopped.
+- Commands received while the switch is off: the robot stays stopped.
 
 ---
 
@@ -692,7 +692,7 @@ The scenarios below assume one hotel floor with a taped comb route. The station 
 **Scenario 2: Obstacle on the route**
 
 1. The robot detects a person 20 cm ahead and stops.
-2. The person stays for more than 3 seconds, so the robot checks its side clearance and sidesteps.
+2. The person stays for more than 3 seconds, so the robot turns its ultrasonic sensor to check its side clearance and sidesteps.
 3. The robot rejoins the line within 5 seconds and continues.
 4. If it cannot sidestep, it stops and waits. If the path stays blocked for 30 seconds, it returns to its station with the item locked and alerts the sender.
 
@@ -734,9 +734,9 @@ The scenarios below assume one hotel floor with a taped comb route. The station 
 
 **Scenario 9: Emergency stop**
 
-1. A staff member presses the emergency stop button.
+1. A staff member switches off the emergency stop switch.
 2. Motor power is cut, the robot enters a fault state, and the website shows it.
-3. The robot stays stopped until the button is released and the administrator presses "Resume".
+3. The robot stays stopped until the switch is reset and the administrator presses "Resume".
 
 **Scenario 10: Connection loss**
 
@@ -773,6 +773,7 @@ These features were discussed but left out of the core scope. Some can be added 
 16. **Environment mapping:** Learning or mapping the building (SLAM) instead of following tape.
 17. **Multi-floor operation:** Elevator integration to deliver across floors.
 18. **Request priority:** Automatic ordering of queued requests by priority.
+19. **Low-power mode (future work):** Sleep or power saving while idle. Left out because the robot's ESP32 hosts the always-on Wi-Fi access point.
 
 ---
 
@@ -787,15 +788,19 @@ These features were discussed but left out of the core scope. Some can be added 
 |TT gear motors|4|Drive motors|
 |Mecanum wheels|4|Omnidirectional movement for sidestepping|
 |L298N motor drivers|2|Two motors per driver (each has an onboard 220 µF capacitor)|
-|ESP32 development boards (NodeMCU-32S)|2|Robot controller, plus a spare for bench development of the website link and compartment|
+|ESP32 DevKit V1 (classic ESP32, ESP-WROOM-32, 30-pin)|1|Robot controller (Jaafer's board)|
+|ESP32 development boards (NodeMCU-32S)|2|Bench development of the website link and compartment, plus a spare|
 |3D-printed chassis plate|1|Printed by the team|
-|HC-SR04 ultrasonic sensor|2|Forward obstacle detection, plus a spare|
+|HC-SR04 ultrasonic sensor|2|Forward obstacle detection, turned by a servo for the side-clearance check; plus a spare|
 |LCD 1602 with I2C backpack|1|Robot display (16×2)|
-|SG90 servo|1|Compartment latch|
+|SG90 servo|2|Compartment latch, and the ultrasonic sensor mount|
 |Active buzzer|1|Arrival and warning sounds|
 |4×4 matrix keypad|1|Receiver PIN entry (confirm it is owned)|
 |GY-521 (MPU6050) module|1|Backup for measured turns if timed turns are unreliable|
-|Breadboard power module, potentiometers|1, 2|Bench power for the servo; optional live tuning|
+|Breadboard power module (AMS1117), potentiometers|1, 2|Bench power only, never on the robot or for the motors; optional live tuning|
+|18650 Li-ion cells (ALZAK 1300 mAh 5C) in a 2S holder|2|Robot battery (no protection board); cells charged one at a time|
+|2-bay 18650 Li-ion charger|1|Charging the cells individually keeps them balanced|
+|M3 standoffs, screws, and nuts|1 set|Second deck: electronics below, compartment and battery above|
 |Arduino UNO, Arduino Nano, Raspberry Pi Pico|1 each|Bench testing|
 |3D printer|1|Chassis parts, mounts, compartment|
 |Soldering kit, oscilloscope, multimeter|1 each|Assembly and testing|
@@ -805,8 +810,9 @@ These features were discussed but left out of the core scope. Some can be added 
 
 |Component|Qty|Notes|
 |---|---|---|
-|IR line sensor array, 5-channel (or 5 single modules in a printed bar)|1 (+1 spare)|Five channels distinguish junctions from straight line|
-|VL53L0X time-of-flight sensor|2|Side clearance for sidestepping, on I2C|
+|KY-033 TCRT5000 IR line tracking module (1-channel)|3 owned + 2 to buy (+1 spare)|In one printed bar, ~15 mm apart. A junction test (20 passes per junction) decides whether 3 or 5 are used|
+
+_VL53L0X sensors dropped: side clearance comes from the servo-mounted HC-SR04._
 
 **Compartment (to buy)**
 
@@ -820,28 +826,26 @@ These features were discussed but left out of the core scope. Some can be added 
 
 |Component|Qty|Notes|
 |---|---|---|
-|PCF8574 I/O expansion board (with A0–A2 address jumpers)|3|One for the keypad (0x20), one for door, item, buzzer and VL53L0X enable (0x21), one spare|
+|PCF8574 I/O expansion board (with A0–A2 address jumpers)|3|One for the keypad (0x20), one for door, item and buzzer (0x21), one spare|
 |4-channel bi-directional I2C logic level converter (BSS138)|2|Connects the 5 V LCD backpack to the 3.3 V I2C bus; one spare|
 
 **Safety and power (to buy)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|Latching emergency stop button|1|Rated for the motor current, wired in the motor power line|
-|Main power switch|1||
-|Inline fuse and holder|1 (+ spare fuses)|Protects the battery and wiring|
-|2S Li-ion 18650 battery pack with protection board|1 (+1 spare if parking only)||
-|2S Li-ion charger|1||
-|Buck converter, 5 V, ≥ 3 A|1|Powers the ESP32, LCD, servo, and sensors separately from the motors|
-|Electrolytic capacitor, 470–1000 µF, ≥ 16 V|2|Bulk capacitance near the drivers to stop motor noise resetting the ESP32|
+|Emergency stop switch: KCD1 rocker switch, 6 A, labeled "STOP"|1|Latching; wired in the motor power line only|
+|Main power switch (KCD1 rocker, ≥ 6 A)|1|Only if the owned switch is unrated|
+|Inline 5×20 mm fuse holder + T5A slow-blow fuses|1 + 3–5 fuses|Protects the battery and wiring; slow-blow so motor startups don't trip it|
+|MP1584EN buck converter, 5 V (adjustable, 3 A)|1 (+1 spare)|Powers the ESP32, LCD, servos, and sensors separately from the motors. Set to 5.0 V before connecting|
+|Electrolytic capacitor, 470–2200 µF, ≥ 16 V|2|Bulk capacitance near the drivers to stop motor noise resetting the ESP32|
+|Electrolytic capacitor, 100–1000 µF, ≥ 10 V|3|Across each servo's power wires, plus a spare|
+|2S BMS protection board with balance, 10 A|1|Optional, recommended. Needs a mid-point wire between the cells|
 |Charging port (DC jack)|1|Only if manual plug-in charging is chosen|
-|XT60 or similar power connectors|2–4||
 
 **Chassis and assembly (to buy)**
 
 |Component|Qty|Notes|
 |---|---|---|
-|M3 standoffs, screws, and nuts|1 set|Second deck: electronics below, compartment above|
 |Perfboard and header pins|Several|Soldered wiring for vibration resistance|
 |Wire (18–22 AWG), heat shrink, screw terminals|1 set each||
 |JST or Dupont connectors|1 set|Detachable connections between modules|
@@ -864,4 +868,4 @@ These features were discussed but left out of the core scope. Some can be added 
 |Wheel encoders|4|More accurate turns and distance|
 |RFID reader (RC522) and tags|1 + tags|Dropped, listed for completeness|
 
-**Pin budget (resolved):** the motors, IR sensors, HC-SR04, I2C bus, servo, battery measurement and e-stop use about 20 of the ESP32's usable GPIOs. The keypad, door sensor, item sensor, buzzer and VL53L0X enable line go through the two PCF8574 expanders on the I2C bus, so they need no extra GPIOs.
+**Pin budget (resolved):** on the ESP32 DevKit V1, the motors (8 IN pins, ENA/ENB jumpers on), 5 IR sensors, HC-SR04, I2C bus, two servos, battery measurement and e-stop use 21 of the 23 usable GPIOs (spares: 14, 5). The keypad, door sensor, item sensor and buzzer go through the two PCF8574 expanders on the I2C bus, so they need no extra GPIOs.

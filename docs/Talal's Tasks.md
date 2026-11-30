@@ -68,7 +68,7 @@ bridge.php (always running) ───────┤
 - The ESP32 creates the Wi-Fi network; the laptop joins it. No internet is needed.
 - **The robot is the server; the laptop polls it.** This fits PHP, which works request by request.
 
-### Stack: use what your course (ITCS330) covers
+### Stack: use what your course covers
 
 |Part|Use|
 |---|---|
@@ -141,22 +141,41 @@ public:
 };
 ```
 
-Test each class with your own small `main.cpp` on the spare ESP32.
+Test each class with your own small `main.cpp` on your NodeMCU-32S.
+
+**Pins must be parameters, not hard-coded.** Your bench board (NodeMCU-32S) and the robot (ESP32-S3) use different pins:
+
+|Your bench (NodeMCU-32S)|Robot (ESP32-S3)| |---|---|---| |I²C SDA / SCL|21 / 22|8 / 9| |Servo|4|39|
+
+Pass them in `begin()` or read them from one `config.h`, so moving to the robot means changing three numbers.
+
+**Rules so your classes merge cleanly into the robot firmware:**
+
+- **Don't call `Wire.begin()` inside your classes.** The robot firmware starts the I²C bus once and passes it in, e.g. `compartment.begin(Wire, servoPin)`. On your bench, call `Wire.begin(21, 22)` in your test `main.cpp`.
+- **The I²C bus is shared by several FreeRTOS tasks.** Every I²C access in your classes (LCD, keypad) must be wrapped in the shared mutex: take it in `begin()` as a `SemaphoreHandle_t i2cMutex` and use `xSemaphoreTake(i2cMutex, portMAX_DELAY)` / `xSemaphoreGive(i2cMutex)` around each LCD or keypad call.
+- **The robot (ESP32-S3) has only 8 PWM channels, and the motors use 4.** Your servo gets one; don't use PWM anywhere else.
+- **Use only libraries that support the ESP32-S3,** and list them with exact versions under `lib_deps` in `platformio.ini`. Mohammed copies the same list into the robot project.
 
 ---
 
 ## Hardware for your bench
 
-| Part                             | Connection                                     | From                   |
-| -------------------------------- | ---------------------------------------------- | ---------------------- |
-| Spare ESP32 + USB **data** cable | —                                              | Mohammed or Jaafer     |
-| LCD 1602 with I²C backpack       | SDA 21, SCL 22, address 0x27 (or 0x3F)         | Mohammed (starter kit) |
-| 4×4 keypad                       | Through the PCF8574                            | Mohammed (starter kit) |
-| PCF8574 I²C expander             | SDA 21, SCL 22, address 0x20                   | To buy (Jaafer orders) |
-| I²C level shifter                | Between the ESP32 and the LCD                  | To buy (Jaafer orders) |
-| SG90 servo                       | Signal on GPIO 4                               | Mohammed (starter kit) |
-| Breadboard power module          | Powers the servo; connect all grounds together | Mohammed (starter kit) |
-| Breadboard + jumper wires        | —                                              | Mohammed (starter kit) |
+|#|Part|Qty|Connection / notes|From|
+|---|---|---|---|---|
+|1|NodeMCU-32S (ESP32)|1|Your bench board|Mohammed|
+|2|USB **data** cable for the NodeMCU|1|Must carry data, not charge-only|Mohammed|
+|3|LCD 1602 with I²C backpack|1|SDA 21, SCL 22, address 0x27 (or 0x3F). Moves to the robot at integration|Mohammed (starter kit)|
+|4|4×4 keypad|1|Through the PCF8574|Mohammed (starter kit)|
+|5|SG90 servo|1|Signal on GPIO 4|Mohammed (starter kit)|
+|6|Breadboard power module (HW-131 / MB102)|1|Powers the servo. Set its rail jumper to **5 V**; connect all grounds together|Mohammed (starter kit)|
+|7|9 V 1 A DC adapter|1|Plugs into the power module|Mohammed|
+|8|Breadboard 830|1||Mohammed (starter kit)|
+|9|Jumper wires|20 M-F + 15 M-M||Mohammed (starter kit)|
+|10|100 µF electrolytic capacitor|1|Across the servo's 5 V and GND; longer leg (+) to 5 V|Mohammed (starter kit)|
+|11|PCF8574 I/O expansion board|1|SDA 21, SCL 22; set jumpers to address **0x20**|Ordered (Mohammed hands over)|
+|12|I²C level shifter (BSS138)|1|Between the ESP32 and the LCD; **solder its headers first** (HV and LV rows)|Ordered (Mohammed hands over)|
+|—|_Optional:_ push buttons|2|Fake robot events (e.g. "arrived", "obstacle") to test website alerts|Mohammed (starter kit)|
+|—|_Optional:_ LED + 220 Ω resistor|1 + 1|"Unlocked" or "Wi-Fi client connected" indicator|Mohammed (starter kit)|
 
 - The LCD's I²C board is 5 V and pulls SDA/SCL up to 5 V. **Use the level shifter or remove its pull-up resistors** before connecting it to the ESP32.
 - Run an I²C scanner first to confirm the addresses.
@@ -186,4 +205,4 @@ Motor control, line following, the delivery state machine, FreeRTOS task design.
 
 ## Instructions for your AI assistant
 
-> You are helping Talal build the web interface and communication for a student delivery robot. The robot is an ESP32 running FreeRTOS that creates its own Wi-Fi access point; a PHP + MySQL website (XAMPP) on a laptop joins it and talks to it over HTTP + JSON: the ESP32 serves POST /cmd and GET /status, and a PHP script (bridge.php) polls /status every second as the heartbeat. Talal knows HTML, CSS, PHP and SQL but not JavaScript, so build the website with those and avoid JavaScript unless it is truly needed; if it is, keep it minimal and explain it line by line. Talal also writes the compartment code (4×4 keypad via PCF8574, I²C LCD 1602, SG90 servo, PIN check) on a spare ESP32. All ESP32 code must be classes that another developer drops into existing FreeRTOS firmware: no setup()/loop() inside the classes, no long blocking delays. Follow the message format and class shape in this brief exactly. If a change to the format, the class interfaces or the pins seems necessary, say so clearly and tell him to agree it with Mohammed first. Do not write motor, line-following or state-machine code. Treat the attached Requirement Documentation as the project scope: do not add features that are not in it, and treat its Optional Features as out of scope. Where it conflicts with this brief, follow this brief. When Talal is stuck or unsure what to do next, find where he is in the task table, give him the next single step, and tell him how to check that it worked before moving on.
+> You are helping Talal build the web interface and communication for a student delivery robot. The robot is an ESP32 running FreeRTOS that creates its own Wi-Fi access point; a PHP + MySQL website (XAMPP) on a laptop joins it and talks to it over HTTP + JSON: the ESP32 serves POST /cmd and GET /status, and a PHP script (bridge.php) polls /status every second as the heartbeat. Talal knows HTML, CSS, PHP and SQL but not JavaScript, so build the website with those and avoid JavaScript unless it is truly needed; if it is, keep it minimal and explain it line by line. Talal also writes the compartment code (4×4 keypad via PCF8574, I²C LCD 1602, SG90 servo, PIN check) on a NodeMCU-32S bench board (the robot itself uses an ESP32-S3, so take pins as parameters). All ESP32 code must be classes that another developer drops into existing FreeRTOS firmware: no setup()/loop() inside the classes, no long blocking delays. Follow the message format and class shape in this brief exactly. If a change to the format, the class interfaces or the pins seems necessary, say so clearly and tell him to agree it with Mohammed first. Do not write motor, line-following or state-machine code. Treat the attached Requirement Documentation as the project scope: do not add features that are not in it, and treat its Optional Features as out of scope. Where it conflicts with this brief, follow this brief. When Talal is stuck or unsure what to do next, find where he is in the task table, give him the next single step, and tell him how to check that it worked before moving on.
