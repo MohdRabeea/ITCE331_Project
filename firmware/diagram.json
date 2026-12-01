@@ -244,6 +244,22 @@
       "attrs": {
         "text": "IR-R"
       }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw4",
+      "top": -101.2,
+      "left": 137.5,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "estoplabel",
+      "top": -134.4,
+      "left": 115.2,
+      "attrs": {
+        "text": "E-STOP (L=ok)"
+      }
     }
   ],
   "connections": [
@@ -614,7 +630,10 @@
         "h-135.2",
         "v163.2"
       ]
-    ]
+    ],
+    [ "sw4:1", "esp:3V3", "red", [] ],
+    [ "sw4:3", "esp:GND.1", "black", [] ],
+    [ "sw4:2", "esp:D15", "blue", [] ]
   ],
   "dependencies": {}
 }
