@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
 // Shared modules (firmware/lib/):
-//   Motors     - Motor class, FR/FL/RR/RL, drive()
+//   Motors     - Motor struct, FR/FL/RR/RL, setMotor(), drive()
 //   LineSensor - IR_PINS, LINE_LEVEL, lineSensorBegin(), readPattern()
 //   Events     - LineEvent enum, eventName()
 //   Motion     - tuning and task constants, motionTaskHandle, motionTask()
