@@ -2,7 +2,7 @@
 
 ## Project Description
 
-The Autonomous Indoor Delivery Robot transports small items between a base station and rooms on a single floor of a building such as a hotel, hospital ward, or office. A staff member (the sender) logs into a website hosted on a laptop, which communicates with the robot over the robot's own ESP32 Wi-Fi access point. The sender selects the destination room, unlocks the robot's compartment from the website, loads the item, and closes the door. Once an item-presence sensor confirms the item is inside and the compartment is closed and locked, the robot departs. It follows a taped route on the floor using IR line sensors, takes the correct turns at junctions from a stored route table, and uses an ultrasonic sensor to detect obstacles, stopping and sidestepping around them with its mecanum wheels. On arrival, the robot sounds a buzzer, and the receiver (for example, a hotel guest) enters a personal PIN on the robot's keypad, guided by an LCD screen, to unlock the compartment and collect the item. The robot then returns to its station. If the receiver does not respond, enters the wrong PIN, or does not collect the item, the robot returns with the item locked inside and alerts the sender on the website. An administrator monitors and controls the robot from the website, manages user accounts and PINs, and reviews a timestamped event log. A physical latching emergency stop switch and an automatic return on connection loss provide safety. The firmware runs on an ESP32 using Arduino C++ and FreeRTOS, and the prototype demonstrates deliveries to three rooms on a comb-shaped route.
+The Autonomous Indoor Delivery Robot transports small items between a base station and rooms on a single floor of a building such as a hotel, hospital ward, or office. A staff member (the sender) logs into a website hosted on a laptop, which communicates with the robot over the robot's own ESP32 Wi-Fi access point. The sender selects the destination room, unlocks the robot's compartment from the website, loads the item, and closes the door. Once an item-presence sensor confirms the item is inside and the compartment is closed and locked, the robot departs. It follows a taped route on the floor using IR line sensors, takes the correct turns at junctions from a stored route table, and uses an ultrasonic sensor to detect obstacles, stopping and sidestepping around them with its mecanum wheels. On arrival, the robot sounds a buzzer, and the receiver (for example, a hotel guest) enters a personal PIN on the robot's keypad, guided by an LCD screen, to unlock the compartment and collect the item. The robot then returns to its station. If the receiver does not respond, enters the wrong PIN, or does not collect the item, the robot returns with the item locked inside and alerts the sender on the website. An administrator monitors and controls the robot from the website, manages user accounts and PINs, and reviews a timestamped event log. A physical latching emergency stop switch and an automatic return on connection loss provide safety. The firmware runs on an ESP32 using Arduino C++ and FreeRTOS, and the prototype demonstrates deliveries to three rooms on a taped route with two junctions and a corner.
 
 ---
 
@@ -72,7 +72,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **FR-32. Stop and resume:** The administrator can stop and resume the robot from the website.
 
-**FR-33. Unlock override:** The administrator can unlock the compartment remotely while the robot is powered.
+**FR-33. Unlock override:** The administrator can unlock the compartment remotely while the robot is powered and stopped. If the robot is moving, it stops before unlocking (NFR-08).
 
 **FR-34. Alerts:** The website displays failure and security alerts to the sender and the administrator.
 
@@ -90,7 +90,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 **NFR-01. Platform:** The robot must use an ESP32 programmed in Arduino C++, with FreeRTOS tasks for concurrent control, and must be built as a physical hardware prototype.
 
-**NFR-02. Operating environment:** The system must operate on a single flat floor with doors left open and corridors wide enough to share with people. The demonstration route is a taped comb layout with three rooms on two junctions.
+**NFR-02. Operating environment:** The system must operate on a single flat floor with doors left open and corridors wide enough to share with people. The demonstration route is a taped line with a station, two junctions and a corner: Room A branches right at junction 1, Room B branches left at junction 2, and Room C is reached through a right-hand corner at the end of the corridor.
 
 **NFR-03. Motion speed:** The robot must follow the line at 0.2 m/s.
 
@@ -556,6 +556,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 - Resume after an emergency stop: accepted only after the switch is reset.
 - Cancel: see UC-05.
+- Unlock while the robot is moving: the robot stops first, then unlocks (NFR-08).
 
 **Exceptions:**
 
@@ -675,7 +676,7 @@ The Autonomous Indoor Delivery Robot transports small items between a base stati
 
 ## Scenarios
 
-The scenarios below assume one hotel floor with a taped comb route. The station is at the start of the main corridor. Room A branches left at junction 1, Room B branches right at junction 2, and Room C is at the end of the corridor. A laptop connected to the robot's access point runs the website.
+The scenarios below assume one hotel floor with a taped route. The station is at the start of the main corridor. Room A branches right at junction 1, Room B branches left at junction 2, and Room C is reached through a right-hand corner at the end of the corridor. A laptop connected to the robot's access point runs the website.
 
 **Scenario 1: Normal delivery**
 
@@ -729,7 +730,7 @@ The scenarios below assume one hotel floor with a taped comb route. The station 
 **Scenario 8: Administrator oversight**
 
 1. The administrator watches the robot's state, destination, last junction, battery level, compartment state, item presence, and obstacle flag on the status page.
-2. The administrator stops and resumes the robot, or unlocks the compartment as an override while the robot is powered.
+2. The administrator stops and resumes the robot, or unlocks the compartment as an override while the robot is powered and stopped.
 3. The administrator adds a new guest with a room number and PIN, and reviews the event log.
 
 **Scenario 9: Emergency stop**
@@ -794,7 +795,7 @@ These features were discussed but left out of the core scope. Some can be added 
 |HC-SR04 ultrasonic sensor|2|Forward obstacle detection, turned by a servo for the side-clearance check; plus a spare|
 |LCD 1602 with I2C backpack|1|Robot display (16×2)|
 |SG90 servo|2|Compartment latch, and the ultrasonic sensor mount|
-|Active buzzer|1|Arrival and warning sounds|
+|Active buzzer|1|Arrival and warning sounds. Via PCF8574: buzzer + to 5 V, − to the expander pin, LOW = on (the PCF8574 can sink ~25 mA but source only ~0.1 mA); or through an NPN transistor|
 |4×4 matrix keypad|1|Receiver PIN entry (confirm it is owned)|
 |GY-521 (MPU6050) module|1|Backup for measured turns if timed turns are unreliable|
 |Breadboard power module (AMS1117), potentiometers|1, 2|Bench power only, never on the robot or for the motors; optional live tuning|
@@ -810,7 +811,7 @@ These features were discussed but left out of the core scope. Some can be added 
 
 |Component|Qty|Notes|
 |---|---|---|
-|KY-033 TCRT5000 IR line tracking module (1-channel)|3 owned + 2 to buy (+1 spare)|In one printed bar, ~15 mm apart. A junction test (20 passes per junction) decides whether 3 or 5 are used|
+|KY-033 TCRT5000 IR line tracking module (1-channel)|3 owned + 2 to buy (+1 spare)|3 fitted in one printed bar, 20.1 mm apart centre-to-centre, 17 mm above the floor, powered from 3.3 V. A junction test (20 passes per junction) decides whether 3 are enough or 5 are needed|
 
 _VL53L0X sensors dropped: side clearance comes from the servo-mounted HC-SR04._
 
@@ -855,7 +856,7 @@ _VL53L0X sensors dropped: side clearance comes from the servo-mounted HC-SR04._
 
 |Component|Qty|Notes|
 |---|---|---|
-|Floor tape|2–3 rolls|Strong contrast with the floor; also used for junction, room, and station marks|
+|Floor tape|2–3 rolls|Black, 20.3 mm wide (measured); strong contrast with the floor; also used for junction, room, and station marks (marks ≥ 8 cm wide)|
 |Laptop|1|Owned; hosts the website and connects to the robot's access point|
 |USB Wi-Fi adapter|1|Optional; gives the laptop internet while it is on the robot's network|
 |USB data cables for ESP32 programming|2||
@@ -868,4 +869,4 @@ _VL53L0X sensors dropped: side clearance comes from the servo-mounted HC-SR04._
 |Wheel encoders|4|More accurate turns and distance|
 |RFID reader (RC522) and tags|1 + tags|Dropped, listed for completeness|
 
-**Pin budget (resolved):** on the ESP32 DevKit V1, the motors (8 IN pins, ENA/ENB jumpers on), 5 IR sensors, HC-SR04, I2C bus, two servos, battery measurement and e-stop use 21 of the 23 usable GPIOs (spares: 14, 5). The keypad, door sensor, item sensor and buzzer go through the two PCF8574 expanders on the I2C bus, so they need no extra GPIOs.
+**Pin budget (resolved):** on the ESP32 DevKit V1, the motors (8 IN pins, ENA/ENB jumpers on), 5 IR sensor pins (3 used; S1 and S5 reserved in case 5 sensors are needed), HC-SR04, I2C bus, two servos, battery measurement and e-stop use 21 of the 23 usable GPIOs (spares: 14, 5). The keypad, door sensor, item sensor and buzzer go through the two PCF8574 expanders on the I2C bus, so they need no extra GPIOs.
