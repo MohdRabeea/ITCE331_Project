@@ -6,7 +6,8 @@
 // Polled from the Motion task only: no interrupts on 36/39 (they glitch while Wi-Fi is active).
 extern const uint8_t IR_PINS[3];
 
-// Level a sensor outputs over the tape. KY-033 is usually HIGH on black; confirm on the real module.
+// Level a sensor outputs over the tape. The floor test log (Dec 2) shows our KY-033 modules
+// output HIGH over the tape: with LOW, the centred tape read as 101.
 extern const int LINE_LEVEL;
 
 // Sets pinMode INPUT on the 3 IR pins. Call once from setup().
