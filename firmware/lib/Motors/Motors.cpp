@@ -2,8 +2,8 @@
 
 // ---------- Pins ----------
 // Motors: {IN forward, IN reverse}.
-const Motor FR = {12, 13};  // A: front-right
-const Motor FL = {27, 26};  // B: front-left
+const Motor FR = {27, 26};  // A: front-right
+const Motor FL = {12, 13};  // B: front-left
 const Motor RR = {2, 4};    // C: rear-right
 const Motor RL = {16, 17};  // D: rear-left
 
