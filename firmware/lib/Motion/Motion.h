@@ -3,9 +3,14 @@
 
 // ---------- Tuning ----------
 extern const int32_t BASE_SPEED;       // 0..255 PWM; NFR-03 target is 0.2 m/s
-extern const int32_t STEER;            // speed difference when correcting drift
-extern const uint32_t LOST_MS;         // 000 longer than this = line lost (FR-18)
-extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row
+extern const int32_t STEER;            // speed difference when correcting drift (50 was too weak on the floor)
+extern const uint32_t LOST_MS;         // 000 longer than this = line lost (FR-18); lower it if it runs too far
+extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row (2 confirmed drift as junctions)
+extern const bool STOP_ON_EVENT;       // false = keep driving straight after an event (floor runs),
+                                       // true = stop on a confirmed event (Wokwi checks)
+extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset (EN button),
+                                       // even if the sensors see tape again (FR-18 fault state)
+extern const bool DEBUG;               // print a line on every pattern/action change (not every cycle)
 
 // ---------- Task configuration ----------
 // Priorities leave room for Safety above Motion and Delivery/Comm below it (steps 2-5).
