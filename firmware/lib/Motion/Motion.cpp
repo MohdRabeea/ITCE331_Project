@@ -8,9 +8,10 @@
 const int32_t BASE_SPEED = 140;                  // 0..255 PWM; NFR-03 target is 0.2 m/s
 const int32_t STEER = 120;                        // speed difference when correcting drift (50 was too weak on the floor)
 const uint32_t LOST_MS = 650;                    // 000 longer than this = line lost (FR-18); lower it if it runs too far
-const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row (2 confirmed drift as junctions)
+const uint8_t EVENT_CONFIRM = 2;                 // same event pattern on N reads in a row (2 confirmed drift as junctions)
 const bool STOP_ON_EVENT = false;                // false = keep driving straight after an event (floor runs),
                                                  // true = stop on a confirmed event (Wokwi checks)
+const bool STOP_ON_MARK = true;                 // stop on a confirmed 111 (room/station mark), even if STOP_ON_EVENT is false                                                 
 const bool LATCH_LINE_LOST = true;              // true = after LINE_LOST stay stopped until reset (EN button),
                                                  // even if the sensors see tape again (FR-18 fault state)
 const bool DEBUG = true;                         // print a line on every pattern/action change (not every cycle)
@@ -158,7 +159,7 @@ void motionTask(void *param) {
             lastReported = EV_MARK;
             Serial.printf("event=%s\r\n", eventName(EV_MARK));
           }
-          if (STOP_ON_EVENT) {
+          if (STOP_ON_EVENT || STOP_ON_MARK) {
             drive(0,0);
             action = "MARK_STOP";
           } else {
