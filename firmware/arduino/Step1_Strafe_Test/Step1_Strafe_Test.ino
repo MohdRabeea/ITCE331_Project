@@ -37,7 +37,8 @@
 //   000 -> keeps the last correction, then stops after LOST_MS and prints event=LINE_LOST once.
 //          With LATCH_LINE_LOST = true it stays stopped until reset, even if it sees tape again.
 //   011 / 110 -> correct right / left like 001 / 100. Held for EVENT_CONFIRM reads -> also prints the event once.
-//   111 held -> prints event=MARK once, then drives straight (STOP_ON_EVENT = false) or stops (true).
+//   111 held -> prints event=MARK once, then stops and stays stopped until reset (STOP_ON_MARK = true),
+//               or drives straight (STOP_ON_MARK = false and STOP_ON_EVENT = false).
 //   DEBUG = true prints one line whenever the pattern or the action changes:
 //     t=<ms> raw=<L C R pin levels> p=<pattern> n=<same reads> -> <action> FL= FR= RL= RR=<wheel PWM>
 //   A wheel turning backwards on "forward" -> swap its two pins in the Motors section.
@@ -83,7 +84,7 @@ void driveMecanum(int forward, int sideways, int turn);
 // {fwd, rev, trim}. Tune trim on the final power setup: drive straight on the floor for ~2 m,
 // curves left -> raise FL/RL trim, curves right -> raise FR/RR trim.
 const Motor FR = {27, 26, 0};   // A: front-right
-const Motor FL = {12, 13, 0};  // B: front-left (slower than the others)
+const Motor FL = {12, 13, 0};   // B: front-left
 const Motor RR = {2, 4, 0};     // C: rear-right
 const Motor RL = {16, 17, 0};   // D: rear-left
 
@@ -118,7 +119,7 @@ void drive(int left, int right) {
   cmdRL = left;
   cmdFR = right;
   cmdRR = right;
-  setMotor(FL, left);   // FL's extra speed now comes from its trim in setMotor()
+  setMotor(FL, left);   // per-motor trim is applied inside setMotor()
   setMotor(RL, left);
   setMotor(FR, right);
   setMotor(RR, right);
@@ -214,12 +215,14 @@ const char *eventName(LineEvent e) { // Keep it for now, for debugging
 // Motion
 // #####################################################################
 // ---------- Tuning ----------
-const int32_t BASE_SPEED = 140;                  // 0..255 PWM; NFR-03 target is 0.2 m/s
-const int32_t STEER = 120;                        // speed difference when correcting drift (50 was too weak on the floor)
-const uint32_t LOST_MS = 650;                    // 000 longer than this = line lost (FR-18); lower it if it runs too far
+const int32_t BASE_SPEED = 100;                  // 0..255 PWM; NFR-03 target is 0.2 m/s
+const int32_t STEER = 80;                        // speed difference when correcting drift (50 was too weak on the floor)
+const uint32_t LOST_MS = 800;                    // 000 longer than this = line lost (FR-18); lower it if it runs too far
 const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row (2 confirmed drift as junctions)
-const bool STOP_ON_EVENT = false;                // false = keep driving straight after an event (floor runs),
-                                                 // true = stop on a confirmed event (Wokwi checks)
+const bool STOP_ON_EVENT = false;                // false = keep driving after an event (floor runs),
+                                                 // true = stop on any confirmed event (Wokwi checks)
+const bool STOP_ON_MARK = true;                  // true = stop on a confirmed 111 (room/station mark) and stay stopped
+                                                 // until reset, even if STOP_ON_EVENT is false
 const bool LATCH_LINE_LOST = true;              // true = after LINE_LOST stay stopped until reset (EN button),
                                                  // even if the sensors see tape again (FR-18 fault state)
 const bool DEBUG = true;                         // print a line on every pattern/action change (not every cycle)
@@ -231,7 +234,7 @@ enum CorrectionMode : uint8_t {
   CORRECT_BOTH = 2,     // slide sideways (STRAFE) and turn a little (TURN)
 };
 const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
-const int32_t STRAFE = 100;                      // sideways part (PWM) when correcting drift
+const int32_t STRAFE = 45;                      // sideways part (PWM) when correcting drift
 const int32_t TURN = 40;                         // turning part (PWM), used only in CORRECT_BOTH
 const bool STRAFE_SELF_TEST = false;             // true = at boot slide right 1 s, then left 1 s (check the wheels)
 
@@ -271,6 +274,7 @@ void motionTask(void *param) {
   LineEvent lastReported = EV_NONE; // so each event prints once, not every cycle
   const char *lastAction = "";      // debug: print only when the action changes
   bool lineLostLatched = false;     // set once LINE_LOST fires (if LATCH_LINE_LOST)
+  bool markLatched = false;         // set once a mark stop fires (STOP_ON_MARK)
 
   while(1){
     // Read the pattern
@@ -285,8 +289,8 @@ void motionTask(void *param) {
 
     const char *action = "";          // debug: what this cycle decided
 
-    // Line lost and latched: stay stopped whatever the sensors read (reset to clear)
-    if (lineLostLatched) {
+    // Line lost or stopped at a mark: stay stopped whatever the sensors read (reset to clear)
+    if (lineLostLatched || markLatched) {
       drive(0, 0);
       lastPattern = p;
       vTaskDelayUntil(&lastWake, period);
@@ -392,9 +396,13 @@ void motionTask(void *param) {
             lastReported = EV_MARK;
             Serial.printf("event=%s\r\n", eventName(EV_MARK));
           }
-          if (STOP_ON_EVENT) {
+          if (STOP_ON_EVENT || STOP_ON_MARK) {
             drive(0,0);
             action = "MARK_STOP";
+            if (!markLatched) {               // stay stopped: coasting off the mark must not restart it
+              markLatched = true;
+              Serial.print("Stopped at mark. Press EN (reset) to restart.\r\n");
+            }
           } else {
             steer(0); // keep going: Delivery decides from step 4 on
             action = "MARK_CONTINUE";
@@ -444,9 +452,9 @@ void setup() {
   lineSensorBegin(); // pinMode INPUT on the 3 IR pins
 
   Serial.print("Step 1 strafe test: Motion alone (ESP32 DevKit V1)\r\n");
-  Serial.printf("LINE_LEVEL=%s BASE_SPEED=%d STEER=%d LOST_MS=%lu EVENT_CONFIRM=%d STOP_ON_EVENT=%d LATCH=%d\r\n",
+  Serial.printf("LINE_LEVEL=%s BASE_SPEED=%d STEER=%d LOST_MS=%lu EVENT_CONFIRM=%d STOP_ON_EVENT=%d STOP_ON_MARK=%d LATCH=%d\r\n",
                 LINE_LEVEL == HIGH ? "HIGH" : "LOW", (int)BASE_SPEED, (int)STEER,
-                (unsigned long)LOST_MS, EVENT_CONFIRM, STOP_ON_EVENT, LATCH_LINE_LOST);
+                (unsigned long)LOST_MS, EVENT_CONFIRM, STOP_ON_EVENT, STOP_ON_MARK, LATCH_LINE_LOST);
   Serial.printf("Trim FL=%d FR=%d RL=%d RR=%d\r\n", FL.trim, FR.trim, RL.trim, RR.trim);
   Serial.printf("CORRECTION_MODE=%s STRAFE=%d TURN=%d STRAFE_DIR=%d\r\n",
                 CORRECTION_MODE == CORRECT_ROTATE ? "ROTATE" : CORRECTION_MODE == CORRECT_STRAFE ? "STRAFE" : "BOTH",
