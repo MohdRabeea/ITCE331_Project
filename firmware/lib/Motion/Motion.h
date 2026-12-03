@@ -3,14 +3,27 @@
 
 // ---------- Tuning ----------
 extern const int32_t BASE_SPEED;       // 0..255 PWM; NFR-03 target is 0.2 m/s
-extern const int32_t STEER;            // speed difference when correcting drift (50 was too weak on the floor)
-extern const uint32_t LOST_MS;         // 000 longer than this = line lost (FR-18); lower it if it runs too far
-extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row (2 confirmed drift as junctions)
-extern const bool STOP_ON_EVENT;       // false = keep driving straight after an event (floor runs),
-                                       // true = stop on a confirmed event (Wokwi checks)
-extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset (EN button),
-                                       // even if the sensors see tape again (FR-18 fault state)
+extern const int32_t STEER;            // speed difference when turning to correct drift (CORRECT_ROTATE)
+extern const uint32_t LOST_MS;         // 000 longer than this = line lost (FR-18)
+extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row
+extern const bool STOP_ON_EVENT;       // false = keep driving after an event, true = stop on any confirmed event
+extern const bool STOP_ON_MARK;        // true = stop on a confirmed 111 (room/station mark) and stay stopped until reset
+extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset (FR-18 fault state)
 extern const bool DEBUG;               // print a line on every pattern/action change (not every cycle)
+
+// ---------- Drift correction ----------
+enum CorrectionMode : uint8_t {
+  CORRECT_ROTATE = 0,   // turn: left/right side speed difference (STEER)
+  CORRECT_STRAFE = 1,   // slide sideways while driving forward (STRAFE), heading unchanged
+  CORRECT_BOTH = 2,     // slide sideways (STRAFE) and turn a little (TURN)
+};
+extern const CorrectionMode CORRECTION_MODE;
+extern const int32_t STRAFE;           // sideways part (PWM) when correcting drift
+extern const int32_t TURN;             // turning part (PWM), used only in CORRECT_BOTH
+extern const bool STRAFE_SELF_TEST;    // true = at boot slide right 1 s, then left 1 s (check the wheels)
+
+// Drift correction: dir +1 = correct right, -1 = correct left, 0 = straight.
+void steer(int dir);
 
 // ---------- Task configuration ----------
 // Priorities leave room for Safety above Motion and Delivery/Comm below it (steps 2-5).
