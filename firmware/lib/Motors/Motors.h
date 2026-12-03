@@ -2,17 +2,18 @@
 #include <Arduino.h>
 
 // ---------- Pins ----------
-// Motors: {IN forward, IN reverse, trim}.
+// Motors: {IN forward, IN reverse}.
 struct Motor {
   uint8_t fwd;
   uint8_t rev;
-  int trim;   // extra PWM for a weaker motor, added only while it moves (0 stays 0)
 };
 
 extern const Motor FR;  // A: front-right
 extern const Motor FL;  // B: front-left
 extern const Motor RR;  // C: rear-right
 extern const Motor RL;  // D: rear-left
+
+// .... Continue here
 
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 extern const int STRAFE_DIR;

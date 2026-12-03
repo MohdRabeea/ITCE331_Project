@@ -1,22 +1,18 @@
 #include "Motors.h"
 
 // ---------- Pins ----------
-// Motors: {fwd, rev, trim}. Tune trim on the final power setup: drive straight on the floor for ~2 m,
-// curves left -> raise FL/RL trim, curves right -> raise FR/RR trim.
-const Motor FR = {27, 26, 0};   // A: front-right
-const Motor FL = {12, 13, 0};   // B: front-left
-const Motor RR = {2, 4, 0};     // C: rear-right
-const Motor RL = {16, 17, 0};   // D: rear-left
+// Motors: {fwd, rev}.
+const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
+const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
+const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
+const Motor RL = {16, 17};   // D: rear-left {IN3, IN4}
 
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 const int STRAFE_DIR = 1;
 
 // ---------- Motors ----------
-// ENA/ENB jumpers ON, PWM on the IN pins (Arduino-ESP32 analogWrite, 8 LEDC channels).
 // Forward: IN1 = PWM, IN2 = 0. Reverse: IN1 = 0, IN2 = PWM.
 void setMotor(Motor m, int speed) {
-  if (speed > 0) speed += m.trim;        // boost in the direction of motion
-  else if (speed < 0) speed -= m.trim;   // 0 stays 0: a stop is always a full stop
   speed = constrain(speed, -255, 255); // bounds the input incase we have a bad value like 300 or −400
   if (speed >= 0) {
     analogWrite(m.rev, 0);
@@ -44,6 +40,8 @@ void drive(int left, int right) {
   setMotor(FR, right);
   setMotor(RR, right);
 }
+
+// .... Continue here
 
 // Mecanum drive: forward > 0 = ahead, sideways > 0 = slide right, turn > 0 = rotate clockwise (right).
 // Wheel types on opposite corners (FL and RR one type, FR and RL the other):
