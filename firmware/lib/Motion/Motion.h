@@ -2,14 +2,16 @@
 #include <Arduino.h>
 
 // ---------- Tuning ----------
-extern const int32_t BASE_SPEED;       // 0..255 PWM; NFR-03 target is 0.2 m/s
-extern const int32_t STEER;            // speed difference when turning to correct drift (CORRECT_ROTATE)
-extern const uint32_t LOST_MS;         // 000 longer than this = line lost (FR-18)
+extern const int32_t BASE_SPEED;       // 0..255 PWM
+extern const int32_t STEER;            // speed difference when turning to correct drift 
+extern const uint32_t LOST_MS;         // maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
 extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row
-extern const bool STOP_ON_EVENT;       // false = keep driving after an event, true = stop on any confirmed event
-extern const bool STOP_ON_MARK;        // true = stop on a confirmed 111 (room/station mark) and stay stopped until reset
-extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset (FR-18 fault state)
-extern const bool DEBUG;               // print a line on every pattern/action change (not every cycle)
+extern const bool STOP_ON_EVENT;       // event can be right branch (011), left branch (110), or a mark (111)
+extern const bool STOP_ON_MARK;               // WILL BE DELETED LATER
+extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset
+extern const bool DEBUG;               // print a line on every pattern/action change 
+
+// .... Continue here
 
 // ---------- Drift correction ----------
 enum CorrectionMode : uint8_t {

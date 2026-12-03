@@ -5,21 +5,20 @@
 #include <string.h>  // strcmp for the debug print
 
 // ---------- Tuning ----------
-const int32_t BASE_SPEED = 100;                  // 0..255 PWM; NFR-03 target is 0.2 m/s
-const int32_t STEER = 80;                        // speed difference when correcting drift (50 was too weak on the floor)
-const uint32_t LOST_MS = 800;                    // 000 longer than this = line lost (FR-18); lower it if it runs too far
-const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row (2 confirmed drift as junctions)
-const bool STOP_ON_EVENT = false;                // false = keep driving after an event (floor runs),
-                                                 // true = stop on any confirmed event (Wokwi checks)
-const bool STOP_ON_MARK = true;                  // true = stop on a confirmed 111 (room/station mark) and stay stopped
-                                                 // until reset, even if STOP_ON_EVENT is false
-const bool LATCH_LINE_LOST = true;              // true = after LINE_LOST stay stopped until reset (EN button),
-                                                 // even if the sensors see tape again (FR-18 fault state)
-const bool DEBUG = true;                         // print a line on every pattern/action change (not every cycle)
+const int32_t BASE_SPEED = 100;                  // 0..255 PWM. Can be negative
+const int32_t STEER = 80;                        // speed difference when correcting drift
+const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
+const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row
+const bool STOP_ON_EVENT = false;                // Event can be right branch (011), left branch (110), or a mark (111)
+const bool STOP_ON_MARK = true;                         // WILL BE DELETED LATER 
+const bool LATCH_LINE_LOST = true;               // true = after LINE_LOST stay stopped until reset
+const bool DEBUG = true;                         // print a line on every pattern/action change
+
+// .... Continue here
 
 // ---------- Drift correction ----------
 const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
-const int32_t STRAFE = 45;                      // sideways part (PWM) when correcting drift
+const int32_t STRAFE = 45;                       // sideways part (PWM) when correcting drift
 const int32_t TURN = 40;                         // turning part (PWM), used only in CORRECT_BOTH
 const bool STRAFE_SELF_TEST = false;             // true = at boot slide right 1 s, then left 1 s (check the wheels)
 
@@ -206,12 +205,12 @@ void motionTask(void *param) {
         break;
     }
 
-    // Debug: one line when the pattern or the action changes (never every cycle)
+    // Debug: one line when the pattern or the action changes
     if (DEBUG && (p != lastPattern || strcmp(action, lastAction) != 0)) {
       // Raw pin levels back from the pattern: bit 1 = LINE_LEVEL, bit 0 = the opposite
-      int rawL = ((p >> 2) & 1) ? LINE_LEVEL : !LINE_LEVEL;
-      int rawC = ((p >> 1) & 1) ? LINE_LEVEL : !LINE_LEVEL;
-      int rawR = (p & 1) ? LINE_LEVEL : !LINE_LEVEL;
+      int rawL = (p >> 2) & 1;
+      int rawC = (p >> 1) & 1;
+      int rawR = p & 1;
       Serial.printf("t=%lu raw=%d %d %d p=%d%d%d n=%d -> %s FL=%d FR=%d RL=%d RR=%d\r\n",
                     (unsigned long)xTaskGetTickCount(), rawL, rawC, rawR,
                     (p >> 2) & 1, (p >> 1) & 1, p & 1, sameCount, action, cmdFL, cmdFR, cmdRL, cmdRR);
