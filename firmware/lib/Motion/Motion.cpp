@@ -8,20 +8,25 @@
 const int32_t BASE_SPEED = 100;                  // 0..255 PWM. Can be negative
 const int32_t STEER = 80;                        // speed difference when correcting drift
 const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
-const uint8_t EVENT_CONFIRM = 3;                 // same event pattern on N reads in a row
+const uint8_t EVENT_CONFIRM = 2;                 // same event pattern on N reads in a row
 const bool STOP_ON_EVENT = true;                // Event can be right branch (011), left branch (110), or a mark (111)
 const bool STOP_ON_MARK = false;                // true = stop for good on 111. false = treat 111 like a junction
                                                  // (pause, then straight): pattern alone can't tell a junction block from a mark
 const bool LATCH_LINE_LOST = true;               // true = after LINE_LOST stay stopped until reset
 const bool DEBUG = true;                         // print a line on every pattern/action change
 const uint32_t JUNCTION_PAUSE_MS = 3000;         // step 1 test: stop this long at a junction, then go straight
+const uint32_t SWEEP_FIRST_MS = 150;             // 000 with no known side: sweep one way this long, then the other 2x, then back
+const uint32_t BRAKE_MS = 60;                    // on reaching the line (010) after a slide: slide the other way this long
+                                                 // to cancel sideways momentum (less overshoot). 0 = off (old behaviour)
 const uint32_t JUNCTION_IGNORE_MS = 600;         // after resuming, ignore 011/110/111 this long (still on the junction tape)
 
 // .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
 const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
-const int32_t STRAFE = 40;                       // sideways part (PWM) when correcting drift
+const int32_t STRAFE = 50;                       // sideways part (PWM) when correcting drift
+const int32_t STRAIGHT_BIAS = 4;                 // constant slide (PWM), + = right: cancels the robot's left drift.
+                                                 // Tune: in the log, time spent in 001 and 100 should be about equal
 const int32_t TURN = 40;                         // turning part (PWM), used only in CORRECT_BOTH
 const bool STRAFE_SELF_TEST = false;             // true = at boot slide right 1 s, then left 1 s (check the wheels)
 
@@ -33,9 +38,9 @@ void steer(int dir) {
     else if (dir < 0) drive(BASE_SPEED - STEER, BASE_SPEED); // Steer left
     else              drive(BASE_SPEED, BASE_SPEED);         // Straight
   } else if (CORRECTION_MODE == CORRECT_STRAFE) {
-    driveMecanum(BASE_SPEED, dir * STRAFE, 0);
+    driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
   } else {
-    driveMecanum(BASE_SPEED, dir * STRAFE, dir * TURN);
+    driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, dir * TURN);
   }
 }
 
@@ -56,6 +61,10 @@ void motionTask(void *param) {
   TickType_t lastWake = xTaskGetTickCount(); // reference point for the schedule
   int lastSteer = 0; // -1 left, 0 straight, +1 right
   int lastSide = 0;  // outer sensor that last saw the line: -1 left, +1 right, 0 unknown
+  int slideDir = 0;   // direction of the last sideways correction (-1 left, +1 right, 0 none): used by the brake
+  TickType_t brakeUntil = 0;  // tick-count deadline: end of the counter-slide
+  int brakeDir = 0;           // counter-slide direction for the current 010 stretch (0 = no brake)
+  int sweepFirst = 1; // 000 sweep: which way to try first (+1 right). After a pause: the side the line was last seen
   TickType_t zeroSince = 0; // tick count when 000 started (tick-count deadline, no millis())
   uint8_t lastPattern = 0b010;
   int sameCount = 0;
@@ -95,7 +104,9 @@ void motionTask(void *param) {
         paused = false;
         sameCount = 1;                // the count built up during the pause must not confirm anything after it
         lastSteer = 0;                // cross the junction straight: forget the correction from before it
+        sweepFirst = (lastSide != 0) ? lastSide : 1; // if the line is lost after the junction, search where it was last seen first
         lastSide = 0;
+        slideDir = 0;
         zeroSince = 0;
         ignoreUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_IGNORE_MS);
         Serial.print("Resuming: straight across the junction.\r\n");
@@ -117,13 +128,24 @@ void motionTask(void *param) {
         steer(1); // Steer right
         action = "STEER_RIGHT";
         lastSteer = 1;
+        slideDir = 1;
         lastSide = 1;
         zeroSince = 0;
         lastReported = EV_NONE; // back on the line: the next event may print again
         break;
       case 0b010 :
-        steer(0); // Straight
-        action = "STRAIGHT";
+        if (sameCount == 1) {         // just reached the line: still sliding sideways from the correction
+          brakeDir = -slideDir;       // counter-slide briefly so the robot stops on the line instead of passing it
+          brakeUntil = xTaskGetTickCount() + pdMS_TO_TICKS(BRAKE_MS);
+        }
+        if (BRAKE_MS > 0 && brakeDir != 0 && (int32_t)(xTaskGetTickCount() - brakeUntil) < 0) {
+          steer(brakeDir);
+          action = "STRAIGHT_BRAKE";
+        } else {
+          steer(0); // Straight
+          action = "STRAIGHT";
+        }
+        slideDir = 0;
         lastSteer = 0;
         zeroSince = 0;
         lastReported = EV_NONE;
@@ -132,6 +154,7 @@ void motionTask(void *param) {
         steer(-1); // Steer left
         action = "STEER_LEFT";
         lastSteer = -1;
+        slideDir = -1;
         lastSide = -1;
         zeroSince = 0;
         lastReported = EV_NONE;
@@ -156,13 +179,25 @@ void motionTask(void *param) {
           // Line went past an outer sensor: keep correcting the same way
           action = "000_KEEP_LAST_STEER";
           steer(lastSteer);
+          slideDir = lastSteer;
         }
-        else{
+        else if (lastSide != 0){
           // Line left the centre sensor into the gap between sensors (narrow tape).
           // The robot was last correcting towards lastSide and overshot, so the line is now on the
           // other side: correct that way instead of driving straight with the line hidden in the gap.
           action = "000_GAP_SEARCH";
           steer(-lastSide);
+          slideDir = -lastSide;
+        }
+        else{
+          // Side unknown (just started, or just resumed after a junction): sweep right, then left,
+          // then right again, each sweep wider, until a sensor finds the line or LOST_MS runs out.
+          TickType_t inZero = xTaskGetTickCount() - zeroSince;
+          int dir = (inZero < pdMS_TO_TICKS(SWEEP_FIRST_MS)) ? sweepFirst
+                  : (inZero < pdMS_TO_TICKS(3 * SWEEP_FIRST_MS)) ? -sweepFirst : sweepFirst;
+          action = (dir > 0) ? "000_SWEEP_RIGHT" : "000_SWEEP_LEFT";
+          steer(dir);
+          slideDir = dir;
         }
         break;
       case 0b011 :
@@ -268,7 +303,10 @@ void motionTask(void *param) {
         if (lastPattern != 0b101){ // print once
           Serial.print("Invalid state\r\n");
         }
-        action = "INVALID_KEEP_LAST";
+        // Both outer sensors on black, centre not: only happens on a junction block.
+        // Drive straight (keeping the last command could mean staying stopped right after a pause).
+        steer(0);
+        action = "INVALID_STRAIGHT";
         break;
     }
 
