@@ -35,6 +35,7 @@ extern const uint32_t MOTION_PERIOD_MS;     // Motion runs 100 times per second.
 extern const UBaseType_t MOTION_PRIORITY;   // Safety will be 4, Delivery 2, Comm 1
 extern const BaseType_t MOTION_CORE;
 extern const uint32_t MOTION_STACK;         // bytes on ESP32 FreeRTOS
+extern const uint32_t BRAKE_MS;   // counter-slide on reaching the line, 0 = off
 
 // Task handle for the motion task in case it needs to be referenced later
 extern TaskHandle_t motionTaskHandle;
