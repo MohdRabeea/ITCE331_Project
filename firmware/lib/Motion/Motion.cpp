@@ -8,7 +8,7 @@
 const int32_t BASE_SPEED = 100;                  // 0..255 PWM. Can be negative
 const int32_t STEER = 80;                        // speed difference when correcting drift
 const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
-const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row
+const uint8_t EVENT_CONFIRM = 3;                 // same event pattern on N reads in a row
 const bool STOP_ON_EVENT = true;                // Event can be right branch (011), left branch (110), or a mark (111)
 const bool STOP_ON_MARK = true;                         // WILL BE DELETED LATER 
 const bool LATCH_LINE_LOST = true;               // true = after LINE_LOST stay stopped until reset
@@ -58,7 +58,7 @@ void motionTask(void *param) {
   LineEvent lastReported = EV_NONE; // so each event prints once, not every cycle
   const char *lastAction = "";      // debug: print only when the action changes
   bool lineLostLatched = false;     // set once LINE_LOST fires (if LATCH_LINE_LOST)
-  bool markLatched = false;         // set once a mark stop fires (STOP_ON_MARK)
+  bool eventLatched = false;        // set when a junction or mark stops the robot; step 4: Delivery clears it
 
   while(1){
     // Read the pattern
@@ -74,7 +74,7 @@ void motionTask(void *param) {
     const char *action = "";          // debug: what this cycle decided
 
     // Line lost or stopped at a mark: stay stopped whatever the sensors read (reset to clear)
-    if (lineLostLatched || markLatched) {
+    if (lineLostLatched || eventLatched) {
       drive(0, 0);
       lastPattern = p;
       vTaskDelayUntil(&lastWake, period);
@@ -139,6 +139,8 @@ void motionTask(void *param) {
           if (STOP_ON_EVENT) {
             drive(0,0);
             action = "BRANCH_RIGHT_STOP";
+            eventLatched = true;
+            Serial.print("Stopped at junction. Press EN (reset) to restart.\r\n");
           } else {
             steer(1); // 011 is usually drift: correct right (Delivery decides from step 4)
             lastSteer = 1;
@@ -161,6 +163,8 @@ void motionTask(void *param) {
           if (STOP_ON_EVENT) {
             drive(0,0);
             action = "BRANCH_LEFT_STOP";
+            eventLatched = true;
+            Serial.print("Stopped at junction. Press EN (reset) to restart.\r\n");
           } else {
             steer(-1); // 110 is usually drift: correct left (Delivery decides from step 4)
             lastSteer = -1;
@@ -183,11 +187,10 @@ void motionTask(void *param) {
           if (STOP_ON_EVENT || STOP_ON_MARK) {
             drive(0,0);
             action = "MARK_STOP";
-            if (!markLatched) {               // stay stopped: coasting off the mark must not restart it
-              markLatched = true;
-              Serial.print("Stopped at mark. Press EN (reset) to restart.\r\n");
-            }
-          } else {
+            eventLatched = true;
+            Serial.print("Stopped at mark. Press EN (reset) to restart.\r\n");
+          }
+          else {
             steer(0); // keep going: Delivery decides from step 4 on
             action = "MARK_CONTINUE";
           }
