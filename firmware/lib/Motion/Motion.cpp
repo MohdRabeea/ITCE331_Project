@@ -9,12 +9,12 @@ const int32_t BASE_SPEED = 100;                  // 0..255 PWM. Can be negative
 const int32_t STEER = 80;                        // speed difference when correcting drift
 const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
 const uint8_t EVENT_CONFIRM = 4;                 // same event pattern on N reads in a row
-const bool STOP_ON_EVENT = false;                // Event can be right branch (011), left branch (110), or a mark (111)
+const bool STOP_ON_EVENT = true;                // Event can be right branch (011), left branch (110), or a mark (111)
 const bool STOP_ON_MARK = true;                         // WILL BE DELETED LATER 
 const bool LATCH_LINE_LOST = true;               // true = after LINE_LOST stay stopped until reset
 const bool DEBUG = true;                         // print a line on every pattern/action change
 
-// .... Continue here
+// .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
 const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
