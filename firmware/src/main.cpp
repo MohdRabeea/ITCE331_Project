@@ -18,7 +18,7 @@ void setup() {
 
   lineSensorBegin(); // pinMode INPUT on the 3 IR pins
 
-  Serial.print("Step 1: Motion alone (ESP32 DevKit V1)\r\n");
+  Serial.print("Step 1: Motion alone B(ESP32 DevKit V1)\r\n");
   Serial.printf(" BASE_SPEED=%d STEER=%d LOST_MS=%lu EVENT_CONFIRM=%d STOP_ON_EVENT=%d STOP_ON_MARK=%d LATCH=%d\r\n",
                 (int)BASE_SPEED, (int)STEER, (unsigned long)LOST_MS, EVENT_CONFIRM, STOP_ON_EVENT, STOP_ON_MARK, LATCH_LINE_LOST);
   Serial.printf("CORRECTION_MODE=%s STRAFE=%d TURN=%d STRAFE_DIR=%d\r\n",
