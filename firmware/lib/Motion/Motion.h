@@ -11,7 +11,7 @@ extern const bool STOP_ON_MARK;               // WILL BE DELETED LATER
 extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset
 extern const bool DEBUG;               // print a line on every pattern/action change 
 
-// .... Continue here
+// .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
 enum CorrectionMode : uint8_t {

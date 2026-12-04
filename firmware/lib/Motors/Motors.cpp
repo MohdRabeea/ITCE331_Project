@@ -41,7 +41,7 @@ void drive(int left, int right) {
   setMotor(RR, right);
 }
 
-// .... Continue here
+// .... CODE BELOW NEEDS REVIEW
 
 // Mecanum drive: forward > 0 = ahead, sideways > 0 = slide right, turn > 0 = rotate clockwise (right).
 // Wheel types on opposite corners (FL and RR one type, FR and RL the other):

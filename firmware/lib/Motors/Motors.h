@@ -13,7 +13,7 @@ extern const Motor FL;  // B: front-left
 extern const Motor RR;  // C: rear-right
 extern const Motor RL;  // D: rear-left
 
-// .... Continue here
+// .... CODE BELOW NEEDS REVIEW
 
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 extern const int STRAFE_DIR;
