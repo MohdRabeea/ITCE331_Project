@@ -10,15 +10,18 @@ const int32_t STEER = 80;                        // speed difference when correc
 const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
 const uint8_t EVENT_CONFIRM = 3;                 // same event pattern on N reads in a row
 const bool STOP_ON_EVENT = true;                // Event can be right branch (011), left branch (110), or a mark (111)
-const bool STOP_ON_MARK = true;                         // WILL BE DELETED LATER 
+const bool STOP_ON_MARK = false;                // true = stop for good on 111. false = treat 111 like a junction
+                                                 // (pause, then straight): pattern alone can't tell a junction block from a mark
 const bool LATCH_LINE_LOST = true;               // true = after LINE_LOST stay stopped until reset
 const bool DEBUG = true;                         // print a line on every pattern/action change
+const uint32_t JUNCTION_PAUSE_MS = 3000;         // step 1 test: stop this long at a junction, then go straight
+const uint32_t JUNCTION_IGNORE_MS = 600;         // after resuming, ignore 011/110/111 this long (still on the junction tape)
 
 // .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
 const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
-const int32_t STRAFE = 45;                       // sideways part (PWM) when correcting drift
+const int32_t STRAFE = 40;                       // sideways part (PWM) when correcting drift
 const int32_t TURN = 40;                         // turning part (PWM), used only in CORRECT_BOTH
 const bool STRAFE_SELF_TEST = false;             // true = at boot slide right 1 s, then left 1 s (check the wheels)
 
@@ -52,6 +55,7 @@ void motionTask(void *param) {
   const TickType_t period = pdMS_TO_TICKS(MOTION_PERIOD_MS); // 10 ms → 10 ticks (ESP32 tick = 1 ms)
   TickType_t lastWake = xTaskGetTickCount(); // reference point for the schedule
   int lastSteer = 0; // -1 left, 0 straight, +1 right
+  int lastSide = 0;  // outer sensor that last saw the line: -1 left, +1 right, 0 unknown
   TickType_t zeroSince = 0; // tick count when 000 started (tick-count deadline, no millis())
   uint8_t lastPattern = 0b010;
   int sameCount = 0;
@@ -59,6 +63,9 @@ void motionTask(void *param) {
   const char *lastAction = "";      // debug: print only when the action changes
   bool lineLostLatched = false;     // set once LINE_LOST fires (if LATCH_LINE_LOST)
   bool eventLatched = false;        // set when a junction or mark stops the robot; step 4: Delivery clears it
+  bool paused = false;              // stopped at a junction, waiting for pauseUntil
+  TickType_t pauseUntil = 0;        // tick-count deadline: end of the junction pause
+  TickType_t ignoreUntil = 0;       // tick-count deadline: ignore 011/110/111 until then (leaving the junction)
 
   while(1){
     // Read the pattern
@@ -81,12 +88,36 @@ void motionTask(void *param) {
       continue;
     }
 
+    // Paused at a junction: stay stopped until the deadline, then continue straight.
+    // (Step 4: Delivery replaces this with a turn / straight command from the route table.)
+    if (paused) {
+      if ((int32_t)(xTaskGetTickCount() - pauseUntil) >= 0) {
+        paused = false;
+        sameCount = 1;                // the count built up during the pause must not confirm anything after it
+        lastSteer = 0;                // cross the junction straight: forget the correction from before it
+        lastSide = 0;
+        zeroSince = 0;
+        ignoreUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_IGNORE_MS);
+        Serial.print("Resuming: straight across the junction.\r\n");
+      } else {
+        drive(0, 0);
+        lastPattern = p;
+        vTaskDelayUntil(&lastWake, period);
+        continue;
+      }
+    }
+
+    // Just left a junction pause: the sensors are still over the junction tape (which can read 011, 110
+    // or 111), so these are ignored. Marks are always far from junctions, so no real mark is missed.
+    bool ignoreBranches = (int32_t)(xTaskGetTickCount() - ignoreUntil) < 0;
+
     // Process the pattern
     switch (p){
       case 0b001 :
         steer(1); // Steer right
         action = "STEER_RIGHT";
         lastSteer = 1;
+        lastSide = 1;
         zeroSince = 0;
         lastReported = EV_NONE; // back on the line: the next event may print again
         break;
@@ -101,6 +132,7 @@ void motionTask(void *param) {
         steer(-1); // Steer left
         action = "STEER_LEFT";
         lastSteer = -1;
+        lastSide = -1;
         zeroSince = 0;
         lastReported = EV_NONE;
         break;
@@ -120,27 +152,38 @@ void motionTask(void *param) {
             Serial.print("Stopped: line lost. Press EN (reset) to restart.\r\n");
           }
         }
-        else{
+        else if (lastSteer != 0){
+          // Line went past an outer sensor: keep correcting the same way
           action = "000_KEEP_LAST_STEER";
-          switch (lastSteer){
-            case 1 :  steer(1); break;
-            case 0 :  steer(0); break;
-            case -1 : steer(-1); break;
-          }
+          steer(lastSteer);
+        }
+        else{
+          // Line left the centre sensor into the gap between sensors (narrow tape).
+          // The robot was last correcting towards lastSide and overshot, so the line is now on the
+          // other side: correct that way instead of driving straight with the line hidden in the gap.
+          action = "000_GAP_SEARCH";
+          steer(-lastSide);
         }
         break;
       case 0b011 :
         zeroSince = 0;
-        if (sameCount >= EVENT_CONFIRM){
+        // With the narrowed tape, drift no longer reads 011: a 011 held for EVENT_CONFIRM reads is a junction.
+        if (ignoreBranches) {
+          steer(0); // still crossing the junction we just paused at: go straight
+          lastSteer = 0;
+          action = "BRANCH_RIGHT_IGNORED";
+        }
+        else if (sameCount >= EVENT_CONFIRM){
           if (lastReported != EV_BRANCH_RIGHT){ // print once
             lastReported = EV_BRANCH_RIGHT;
             Serial.printf("event=%s\r\n", eventName(EV_BRANCH_RIGHT));
           }
           if (STOP_ON_EVENT) {
             drive(0,0);
-            action = "BRANCH_RIGHT_STOP";
-            eventLatched = true;
-            Serial.print("Stopped at junction. Press EN (reset) to restart.\r\n");
+            action = "BRANCH_RIGHT_PAUSE";
+            paused = true;
+            pauseUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_PAUSE_MS);
+            Serial.printf("Junction: pausing %lu ms, then straight.\r\n", (unsigned long)JUNCTION_PAUSE_MS);
           } else {
             steer(1); // 011 is usually drift: correct right (Delivery decides from step 4)
             lastSteer = 1;
@@ -155,16 +198,23 @@ void motionTask(void *param) {
         break;
       case 0b110 :
         zeroSince = 0;
-        if (sameCount >= EVENT_CONFIRM){
+        // Same as 011: a 110 held for EVENT_CONFIRM reads is a junction.
+        if (ignoreBranches) {
+          steer(0); // still crossing the junction we just paused at: go straight
+          lastSteer = 0;
+          action = "BRANCH_LEFT_IGNORED";
+        }
+        else if (sameCount >= EVENT_CONFIRM){
           if (lastReported != EV_BRANCH_LEFT){ // print once
             lastReported = EV_BRANCH_LEFT;
             Serial.printf("event=%s\r\n", eventName(EV_BRANCH_LEFT));
           }
           if (STOP_ON_EVENT) {
             drive(0,0);
-            action = "BRANCH_LEFT_STOP";
-            eventLatched = true;
-            Serial.print("Stopped at junction. Press EN (reset) to restart.\r\n");
+            action = "BRANCH_LEFT_PAUSE";
+            paused = true;
+            pauseUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_PAUSE_MS);
+            Serial.printf("Junction: pausing %lu ms, then straight.\r\n", (unsigned long)JUNCTION_PAUSE_MS);
           } else {
             steer(-1); // 110 is usually drift: correct left (Delivery decides from step 4)
             lastSteer = -1;
@@ -179,16 +229,30 @@ void motionTask(void *param) {
         break;
       case 0b111 :
         zeroSince = 0;
-        if (sameCount >= EVENT_CONFIRM){
+        if (ignoreBranches) {
+          steer(0); // still on the junction block we just paused at: go straight
+          lastSteer = 0;
+          action = "MARK_IGNORED";
+        }
+        else if (sameCount >= EVENT_CONFIRM){
           if (lastReported != EV_MARK){ // print once
             lastReported = EV_MARK;
             Serial.printf("event=%s\r\n", eventName(EV_MARK));
           }
-          if (STOP_ON_EVENT || STOP_ON_MARK) {
+          if (STOP_ON_MARK) {
             drive(0,0);
             action = "MARK_STOP";
             eventLatched = true;
             Serial.print("Stopped at mark. Press EN (reset) to restart.\r\n");
+          }
+          else if (STOP_ON_EVENT) {
+            // A junction block can also read 111 (all three sensors on it): pause like a junction.
+            // Step 4: Delivery uses the event count in the route table to know which event this is.
+            drive(0,0);
+            action = "MARK_PAUSE";
+            paused = true;
+            pauseUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_PAUSE_MS);
+            Serial.printf("Event: pausing %lu ms, then straight.\r\n", (unsigned long)JUNCTION_PAUSE_MS);
           }
           else {
             steer(0); // keep going: Delivery decides from step 4 on

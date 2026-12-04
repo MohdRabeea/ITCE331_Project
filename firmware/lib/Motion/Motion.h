@@ -9,7 +9,9 @@ extern const uint8_t EVENT_CONFIRM;    // same event pattern on N reads in a row
 extern const bool STOP_ON_EVENT;       // event can be right branch (011), left branch (110), or a mark (111)
 extern const bool STOP_ON_MARK;               // WILL BE DELETED LATER
 extern const bool LATCH_LINE_LOST;     // true = after LINE_LOST stay stopped until reset
-extern const bool DEBUG;               // print a line on every pattern/action change 
+extern const bool DEBUG;               // print a line on every pattern/action change
+extern const uint32_t JUNCTION_PAUSE_MS;   // step 1 test: stop this long at a junction, then go straight
+extern const uint32_t JUNCTION_IGNORE_MS;  // after resuming, ignore 011/110 this long (still on the junction tape)
 
 // .... CODE BELOW NEEDS REVIEW
 
