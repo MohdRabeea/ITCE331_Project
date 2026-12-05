@@ -6,7 +6,6 @@
 
 // ---------- Tuning ----------
 const int32_t BASE_SPEED = 100;                  // 0..255 PWM. Can be negative
-const int32_t STEER = 80;                        // speed difference when correcting drift
 const uint32_t LOST_MS = 800;                    // Maximum amount of time a pattern reading of 000 is accepted before it is considered a line loss
 const uint8_t EVENT_CONFIRM = 2;                 // same event pattern on N reads in a row
 const bool STOP_ON_EVENT = true;                // Event can be right branch (011), left branch (110), or a mark (111)
@@ -23,25 +22,14 @@ const uint32_t JUNCTION_IGNORE_MS = 600;         // after resuming, ignore 011/1
 // .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
-const CorrectionMode CORRECTION_MODE = CORRECT_STRAFE;
 const int32_t STRAFE = 50;                       // sideways part (PWM) when correcting drift
 const int32_t STRAIGHT_BIAS = 4;                 // constant slide (PWM), + = right: cancels the robot's left drift.
                                                  // Tune: in the log, time spent in 001 and 100 should be about equal
-const int32_t TURN = 40;                         // turning part (PWM), used only in CORRECT_BOTH
-const bool STRAFE_SELF_TEST = false;             // true = at boot slide right 1 s, then left 1 s (check the wheels)
 
-// Drift correction used by motionTask(): dir +1 = correct right (line under the right side),
-// -1 = correct left, 0 = straight. CORRECTION_MODE picks turn, slide or both.
+// Drift correction used by motionTask(): dir +1 = slide right (line under the right side),
+// -1 = slide left, 0 = straight. Forward at BASE_SPEED plus a sideways slide (mecanum strafe).
 void steer(int dir) {
-  if (CORRECTION_MODE == CORRECT_ROTATE) {
-    if (dir > 0)      drive(BASE_SPEED, BASE_SPEED - STEER); // Steer right
-    else if (dir < 0) drive(BASE_SPEED - STEER, BASE_SPEED); // Steer left
-    else              drive(BASE_SPEED, BASE_SPEED);         // Straight
-  } else if (CORRECTION_MODE == CORRECT_STRAFE) {
-    driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
-  } else {
-    driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, dir * TURN);
-  }
+  driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
 }
 
 // ---------- Task configuration ----------
@@ -122,6 +110,11 @@ void motionTask(void *param) {
     // or 111), so these are ignored. Marks are always far from junctions, so no real mark is missed.
     bool ignoreBranches = (int32_t)(xTaskGetTickCount() - ignoreUntil) < 0;
 
+    // Any tape under a sensor: the line is not lost, restart the 000 timer
+    if (p != 0b000) {
+      zeroSince = 0;
+    }
+
     // Process the pattern
     switch (p){
       case 0b001 :
@@ -130,7 +123,6 @@ void motionTask(void *param) {
         lastSteer = 1;
         slideDir = 1;
         lastSide = 1;
-        zeroSince = 0;
         lastReported = EV_NONE; // back on the line: the next event may print again
         break;
       case 0b010 :
@@ -147,7 +139,6 @@ void motionTask(void *param) {
         }
         slideDir = 0;
         lastSteer = 0;
-        zeroSince = 0;
         lastReported = EV_NONE;
         break;
       case 0b100 :
@@ -156,7 +147,6 @@ void motionTask(void *param) {
         lastSteer = -1;
         slideDir = -1;
         lastSide = -1;
-        zeroSince = 0;
         lastReported = EV_NONE;
         break;
       case 0b000 :
@@ -201,7 +191,6 @@ void motionTask(void *param) {
         }
         break;
       case 0b011 :
-        zeroSince = 0;
         // With the narrowed tape, drift no longer reads 011: a 011 held for EVENT_CONFIRM reads is a junction.
         if (ignoreBranches) {
           steer(0); // still crossing the junction we just paused at: go straight
@@ -220,7 +209,7 @@ void motionTask(void *param) {
             pauseUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_PAUSE_MS);
             Serial.printf("Junction: pausing %lu ms, then straight.\r\n", (unsigned long)JUNCTION_PAUSE_MS);
           } else {
-            steer(1); // 011 is usually drift: correct right (Delivery decides from step 4)
+            steer(1); // not stopping at junctions: keep following (Delivery decides from step 4)
             lastSteer = 1;
             action = "BRANCH_RIGHT_CONTINUE";
           }
@@ -232,7 +221,6 @@ void motionTask(void *param) {
         }
         break;
       case 0b110 :
-        zeroSince = 0;
         // Same as 011: a 110 held for EVENT_CONFIRM reads is a junction.
         if (ignoreBranches) {
           steer(0); // still crossing the junction we just paused at: go straight
@@ -251,7 +239,7 @@ void motionTask(void *param) {
             pauseUntil = xTaskGetTickCount() + pdMS_TO_TICKS(JUNCTION_PAUSE_MS);
             Serial.printf("Junction: pausing %lu ms, then straight.\r\n", (unsigned long)JUNCTION_PAUSE_MS);
           } else {
-            steer(-1); // 110 is usually drift: correct left (Delivery decides from step 4)
+            steer(-1); // not stopping at junctions: keep following (Delivery decides from step 4)
             lastSteer = -1;
             action = "BRANCH_LEFT_CONTINUE";
           }
@@ -263,7 +251,6 @@ void motionTask(void *param) {
         }
         break;
       case 0b111 :
-        zeroSince = 0;
         if (ignoreBranches) {
           steer(0); // still on the junction block we just paused at: go straight
           lastSteer = 0;
@@ -312,12 +299,9 @@ void motionTask(void *param) {
 
     // Debug: one line when the pattern or the action changes
     if (DEBUG && (p != lastPattern || strcmp(action, lastAction) != 0)) {
-      // Raw pin levels back from the pattern: bit 1 = LINE_LEVEL, bit 0 = the opposite
-      int rawL = (p >> 2) & 1;
-      int rawC = (p >> 1) & 1;
-      int rawR = p & 1;
-      Serial.printf("t=%lu raw=%d %d %d p=%d%d%d n=%d -> %s FL=%d FR=%d RL=%d RR=%d\r\n",
-                    (unsigned long)xTaskGetTickCount(), rawL, rawC, rawR,
+      // p = L C R sensor bits (1 = tape under the sensor)
+      Serial.printf("t=%lu p=%d%d%d n=%d -> %s FL=%d FR=%d RL=%d RR=%d\r\n",
+                    (unsigned long)xTaskGetTickCount(),
                     (p >> 2) & 1, (p >> 1) & 1, p & 1, sameCount, action, cmdFL, cmdFR, cmdRL, cmdRR);
       lastAction = action;
     }
