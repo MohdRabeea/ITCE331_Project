@@ -9,19 +9,28 @@
 // What is new:
 //   - A route table per room (count-based: event 1, 2, 3...; the pattern's side is not trusted).
 //   - At every event the robot stops briefly (EVENT_STOP_MS), then does the route's action:
-//       STRAIGHT -> drive straight with no corrections for CROSS_MS, then follow again
+//       STRAIGHT -> drive straight with no corrections until both outer sensors are off the
+//                   junction tape (CROSS_MIN_MS..CROSS_MAX_MS), then follow again
 //       RIGHT/LEFT -> drive forward ADVANCE_MS (robot centre over the junction), rotate in place
 //                     until the centre sensor finds the branch, settle, follow again
 //       STOP       -> stop on the room mark (ARRIVED)
+//   - Return trip (RETURN_TO_STATION = true): wait ARRIVE_WAIT_MS at the room, U-turn on the
+//     spot, follow the return route table, stop on the station mark (HOME).
 //   - Serial commands, so rooms can be tested without re-flashing.
 //
 // Routes (from the station): Room A: J1 right, then mark A.
 //                            Room B: J1 straight, J2 left, then mark B.
 //                            Room C: J1 straight, J2 straight, corner right, then mark C.
+// Return routes (after the U-turn): A: T left, station.
+//                                   B: T right, J1 straight, station.
+//                                   C: corner left, J2 straight, J1 straight, station.
+//   On the way back the robot meets the main line head-on (a T): it reads 111/011/110, which
+//   the count-based table handles like any other event.
 //
 // Serial Monitor (115200), type a letter and press Enter:
 //   A / B / C -> start a run to that room (put the robot on the station mark first)
 //   R / L     -> turn right / left HERE (put the robot on a junction): tests one turn alone
+//   U         -> U-turn HERE (put the robot on a room mark): tests the U-turn alone
 //   X         -> stop
 // With AUTO_START = true, a run to ROOM starts START_DELAY_MS after reset (EN button).
 //
@@ -37,7 +46,9 @@
 //      - If it ends short of the junction centre (it turns onto the branch but the
 //        branch line is off to one side): raise ADVANCE_MS. If it overshoots: lower it.
 //      - Robot doesn't rotate / stalls: raise TURN_SPEED (110 -> 130).
-//   2. Each room: 5 runs each for A, B, C. Pass: correct turns, stops on the mark.
+//   2. U-turn alone: put the robot on a room mark, type U. Log "U-turn done in N ms" should be
+//      about twice a 90-degree turn. UTURN_MIN_MS must end after ~90 degrees (default 2x TURN_MIN_MS).
+//   3. Each room: 5 runs each for A, B, C. Pass: correct turns, stops on the mark, back at the station.
 //
 // Arduino IDE setup:
 //   - Boards Manager: "esp32 by Espressif Systems" 3.3.x. Board: "DOIT ESP32 DEVKIT V1".
@@ -70,7 +81,7 @@ enum LineEvent : uint8_t {
 enum Action : uint8_t { ACT_STRAIGHT, ACT_RIGHT, ACT_LEFT, ACT_STOP };
 
 enum RunState : uint8_t { RS_IDLE, RS_FOLLOW, RS_EVENT_STOP, RS_CROSS, RS_ADVANCE, RS_ROTATE,
-                          RS_TURN_BRAKE, RS_SETTLE, RS_ARRIVED, RS_FAULT };
+                          RS_TURN_BRAKE, RS_SETTLE, RS_ARRIVED, RS_WAIT_ROOM, RS_HOME, RS_FAULT };
 
 // #####################################################################
 // Motors (copy of lib/Motors)
@@ -186,7 +197,9 @@ const bool AUTO_START = false;            // true = start a run to ROOM after re
 const uint32_t START_DELAY_MS = 2000;     // AUTO_START: wait this long after reset
 const uint32_t START_IGNORE_MS = 1000;    // ignore events while leaving the station mark
 const uint32_t EVENT_STOP_MS = 500;       // stop at every event before acting
-const uint32_t CROSS_MS = 300;            // STRAIGHT: no corrections this long (don't follow the branch)
+const uint32_t CROSS_MIN_MS = 150;        // STRAIGHT: drive straight, no corrections, at least this long...
+const uint32_t CROSS_MAX_MS = 1000;       // ...until both outer sensors are off the junction tape (3 reads), or this long
+const uint8_t CROSS_CLEAR_READS = 3;      // outer sensors clear for this many reads = past the junction
 const uint32_t ADVANCE_MS = 400;          // TURN: drive forward this long so the robot centre is over the junction
 const int32_t TURN_SPEED = 110;           // TURN: rotation PWM
 const uint32_t TURN_MIN_MS = 400;         // TURN: ignore the centre sensor this long (leave the main line first)
@@ -194,6 +207,10 @@ const uint32_t TURN_TIMEOUT_MS = 3000;    // TURN: give up (FAULT) if no line is
 const uint32_t TURN_BRAKE_MS = 0;         // TURN: counter-rotate this long after finding the line (0 = off)
 const uint32_t SETTLE_MS = 200;           // TURN: stand still after the turn
 const uint32_t POST_TURN_IGNORE_MS = 600; // ignore events this long after a turn
+const bool RETURN_TO_STATION = true;      // after arriving: wait, U-turn, drive back to the station
+const uint32_t ARRIVE_WAIT_MS = 3000;     // RETURN: wait at the room (stands in for the PIN entry)
+const uint32_t UTURN_MIN_MS = 2 * TURN_MIN_MS; // RETURN: ignore the centre sensor this long (~90 degrees)
+const uint32_t UTURN_TIMEOUT_MS = 5000;   // RETURN: give up (FAULT) if no line is found
 
 // ---------- Task configuration (same as step 1) ----------
 const uint32_t MOTION_PERIOD_MS = 10;
@@ -209,6 +226,10 @@ const Action ROUTE_A[] = {ACT_RIGHT, ACT_STOP};                              // 
 const Action ROUTE_B[] = {ACT_STRAIGHT, ACT_LEFT, ACT_STOP};                 // J1, J2 left, mark B
 const Action ROUTE_C[] = {ACT_STRAIGHT, ACT_STRAIGHT, ACT_RIGHT, ACT_STOP};  // J1, J2, corner right, mark C
 const Action ROUTE_TEST[] = {ACT_STOP};                                      // single turn test: stop at the next event
+
+const Action RETURN_A[] = {ACT_LEFT, ACT_STOP};                              // T left, station
+const Action RETURN_B[] = {ACT_RIGHT, ACT_STRAIGHT, ACT_STOP};                // T right, J1, station
+const Action RETURN_C[] = {ACT_LEFT, ACT_STRAIGHT, ACT_STRAIGHT, ACT_STOP};  // corner left, J2, J1, station
 
 const char *actionName(Action a) {
   switch (a) {
@@ -233,6 +254,8 @@ const char *stateName(RunState s) {
     case RS_TURN_BRAKE: return "TURN_BRAKE";
     case RS_SETTLE:     return "SETTLE";
     case RS_ARRIVED:    return "ARRIVED";
+    case RS_WAIT_ROOM:  return "WAIT_ROOM";
+    case RS_HOME:       return "HOME";
     default:            return "FAULT";
   }
 }
@@ -250,7 +273,14 @@ Action pendingAction = ACT_STOP;
 int turnDir = 0;                // +1 right, -1 left
 TickType_t turnStart = 0;
 uint8_t onLineCount = 0;        // consecutive reads with the centre sensor on a line (ROTATE)
+uint8_t clearCount = 0;         // consecutive reads with both outer sensors off the tape (CROSS)
+TickType_t crossStart = 0;
 bool minChecked = false;        // TURN_MIN_MS just passed: check where the centre sensor is
+bool isUTurn = false;           // current rotation is the U-turn at the room
+uint32_t turnMinMs = TURN_MIN_MS;
+uint32_t turnTimeoutMs = TURN_TIMEOUT_MS;
+bool roomRun = false;           // true during a room run (A/B/C), false for single-turn tests
+bool returning = false;         // true on the way back to the station
 
 // Line following memory (same meaning as in step 1)
 int lastSteer = 0;
@@ -291,6 +321,8 @@ void startRun(char r) {
   else if (r == 'B') { route = ROUTE_B; routeLen = sizeof(ROUTE_B) / sizeof(ROUTE_B[0]); }
   else               { route = ROUTE_C; routeLen = sizeof(ROUTE_C) / sizeof(ROUTE_C[0]); }
   eventIndex = 0;
+  roomRun = true;
+  returning = false;
   resetFollow(1);
   ignoreUntil = now() + pdMS_TO_TICKS(START_IGNORE_MS);  // leaving the station mark
   state = RS_FOLLOW;
@@ -299,8 +331,34 @@ void startRun(char r) {
 
 void startTurn(int dir) {
   turnDir = dir;
+  isUTurn = false;
+  turnMinMs = TURN_MIN_MS;
+  turnTimeoutMs = TURN_TIMEOUT_MS;
   enterState(RS_ADVANCE, ADVANCE_MS);
   Serial.printf("Turn %s: advance %lu ms\r\n", dir > 0 ? "RIGHT" : "LEFT", (unsigned long)ADVANCE_MS);
+}
+
+// U-turn on the spot (no advance): the line the robot came along is found again after ~180 degrees
+void startUTurn() {
+  turnDir = 1;
+  isUTurn = true;
+  turnMinMs = UTURN_MIN_MS;
+  turnTimeoutMs = UTURN_TIMEOUT_MS;
+  state = RS_ROTATE;
+  turnStart = now();
+  onLineCount = 0;
+  minChecked = false;
+  Serial.print("U-turn\r\n");
+}
+
+// Return route for the current room
+void startReturn() {
+  if (room == 'A')      { route = RETURN_A; routeLen = sizeof(RETURN_A) / sizeof(RETURN_A[0]); }
+  else if (room == 'B') { route = RETURN_B; routeLen = sizeof(RETURN_B) / sizeof(RETURN_B[0]); }
+  else                  { route = RETURN_C; routeLen = sizeof(RETURN_C) / sizeof(RETURN_C[0]); }
+  eventIndex = 0;
+  returning = true;
+  Serial.printf("=== Return from room %c: %d events ===\r\n", room, routeLen);
 }
 
 // Step 1 line following for one cycle. Returns a confirmed event (EV_NONE otherwise).
@@ -429,7 +487,15 @@ void readCommand() {
       route = ROUTE_TEST;  // after the turn: follow, and stop at the next event
       routeLen = 1;
       eventIndex = 0;
+      roomRun = false;
       startTurn(c == 'R' ? 1 : -1);
+    } else if (c == 'U') {
+      Serial.print("=== Single U-turn test ===\r\n");
+      route = ROUTE_TEST;
+      routeLen = 1;
+      eventIndex = 0;
+      roomRun = false;
+      startUTurn();
     } else if (c == 'X') {
       drive(0, 0);
       state = RS_IDLE;
@@ -471,6 +537,7 @@ void motionTask(void *param) {
     switch (state) {
       case RS_IDLE:
       case RS_ARRIVED:
+      case RS_HOME:
       case RS_FAULT:
         drive(0, 0);
         action = "STOPPED";
@@ -488,8 +555,17 @@ void motionTask(void *param) {
                         (p >> 2) & 1, (p >> 1) & 1, p & 1, actionName(pendingAction));
           if (pendingAction == ACT_STOP) {
             drive(0, 0);
-            state = RS_ARRIVED;
-            Serial.printf("ARRIVED at room %c. Measure: sensor bar vs mark centre (NFR-10: within 5 cm).\r\n", room);
+            if (returning) {
+              state = RS_HOME;
+              Serial.print("HOME: back at the station.\r\n");
+            } else if (roomRun && RETURN_TO_STATION) {
+              enterState(RS_WAIT_ROOM, ARRIVE_WAIT_MS);
+              Serial.printf("ARRIVED at room %c. Measure: sensor bar vs mark centre (NFR-10: within 5 cm). Returning in %lu ms.\r\n",
+                            room, (unsigned long)ARRIVE_WAIT_MS);
+            } else {
+              state = RS_ARRIVED;
+              Serial.printf("ARRIVED at room %c. Measure: sensor bar vs mark centre (NFR-10: within 5 cm).\r\n", room);
+            }
           } else {
             enterState(RS_EVENT_STOP, EVENT_STOP_MS);
           }
@@ -497,27 +573,45 @@ void motionTask(void *param) {
         break;
       }
 
+      case RS_WAIT_ROOM:  // stands in for the PIN entry
+        drive(0, 0);
+        action = "WAIT_ROOM";
+        if (passed(stateUntil)) {
+          startReturn();
+          startUTurn();
+        }
+        break;
+
       case RS_EVENT_STOP:
         drive(0, 0);
         action = "EVENT_STOP";
         if (passed(stateUntil)) {
           if (pendingAction == ACT_STRAIGHT) {
-            enterState(RS_CROSS, CROSS_MS);
-            ignoreUntil = now() + pdMS_TO_TICKS(JUNCTION_IGNORE_MS);
+            state = RS_CROSS;
+            crossStart = now();
+            clearCount = 0;
           } else {
             startTurn(pendingAction == ACT_RIGHT ? 1 : -1);
           }
         }
         break;
 
-      case RS_CROSS:  // straight across the junction, no corrections (don't follow the branch)
+      case RS_CROSS: {  // straight across the junction, no corrections (don't follow the branch)
         steer(0);
         action = "CROSS";
-        if (passed(stateUntil)) {
+        uint32_t elapsed = (now() - crossStart) * portTICK_PERIOD_MS;
+        bool outerClear = ((p & 0b101) == 0);  // left and right sensors both off the tape
+        clearCount = outerClear ? clearCount + 1 : 0;
+        bool done = (elapsed >= CROSS_MIN_MS && clearCount >= CROSS_CLEAR_READS) || elapsed >= CROSS_MAX_MS;
+        if (done) {
+          Serial.printf("Crossed in %lu ms%s\r\n", (unsigned long)elapsed,
+                        clearCount >= CROSS_CLEAR_READS ? "" : " (CROSS_MAX_MS reached: outer sensor still on tape)");
           resetFollow(1);
+          ignoreUntil = now() + pdMS_TO_TICKS(JUNCTION_IGNORE_MS);
           state = RS_FOLLOW;
         }
         break;
+      }
 
       case RS_ADVANCE:  // put the robot's centre over the junction
         driveMecanum(BASE_SPEED, STRAIGHT_BIAS, 0);
@@ -535,21 +629,26 @@ void motionTask(void *param) {
         action = "ROTATE";
         uint32_t elapsed = (now() - turnStart) * portTICK_PERIOD_MS;
         bool centreOn = (p >> 1) & 1;
-        if (elapsed >= TURN_TIMEOUT_MS) {
+        if (elapsed >= turnTimeoutMs) {
           drive(0, 0);
           state = RS_FAULT;
-          Serial.printf("FAULT: no line found after %lu ms of rotation (raise TURN_TIMEOUT_MS or check TURN_MIN_MS).\r\n",
-                        (unsigned long)elapsed);
-        } else if (elapsed >= TURN_MIN_MS) {
+          Serial.printf("FAULT: no line found after %lu ms of rotation (check %s).\r\n",
+                        (unsigned long)elapsed, isUTurn ? "UTURN_MIN_MS / UTURN_TIMEOUT_MS" : "TURN_MIN_MS / TURN_TIMEOUT_MS");
+        } else if (elapsed >= turnMinMs) {
           if (!minChecked) {
             minChecked = true;
             if (centreOn) {
-              Serial.print("WARNING: centre sensor already on a line when TURN_MIN_MS ended (see tuning notes).\r\n");
+              Serial.printf("WARNING: centre sensor already on a line when %s ended (see tuning notes).\r\n",
+                            isUTurn ? "UTURN_MIN_MS" : "TURN_MIN_MS");
             }
           }
           onLineCount = centreOn ? onLineCount + 1 : 0;
           if (onLineCount >= 2) {
-            Serial.printf("Turn %s done in %lu ms\r\n", turnDir > 0 ? "RIGHT" : "LEFT", (unsigned long)elapsed);
+            if (isUTurn) {
+              Serial.printf("U-turn done in %lu ms\r\n", (unsigned long)elapsed);
+            } else {
+              Serial.printf("Turn %s done in %lu ms\r\n", turnDir > 0 ? "RIGHT" : "LEFT", (unsigned long)elapsed);
+            }
             if (TURN_BRAKE_MS > 0) {
               enterState(RS_TURN_BRAKE, TURN_BRAKE_MS);
             } else {
@@ -607,10 +706,13 @@ void setup() {
   Serial.printf("Step 1 (frozen): BASE_SPEED=%d STRAFE=%d STRAIGHT_BIAS=%d BRAKE_MS=%lu EVENT_CONFIRM=%d LOST_MS=%lu\r\n",
                 (int)BASE_SPEED, (int)STRAFE, (int)STRAIGHT_BIAS, (unsigned long)BRAKE_MS,
                 EVENT_CONFIRM, (unsigned long)LOST_MS);
-  Serial.printf("Turn: ADVANCE_MS=%lu TURN_SPEED=%d TURN_MIN_MS=%lu TURN_BRAKE_MS=%lu CROSS_MS=%lu EVENT_STOP_MS=%lu\r\n",
+  Serial.printf("Turn: ADVANCE_MS=%lu TURN_SPEED=%d TURN_MIN_MS=%lu TURN_BRAKE_MS=%lu CROSS_MIN/MAX_MS=%lu/%lu EVENT_STOP_MS=%lu\r\n",
                 (unsigned long)ADVANCE_MS, (int)TURN_SPEED, (unsigned long)TURN_MIN_MS,
-                (unsigned long)TURN_BRAKE_MS, (unsigned long)CROSS_MS, (unsigned long)EVENT_STOP_MS);
-  Serial.print("Commands: A/B/C = run to room, R/L = turn here, X = stop\r\n");
+                (unsigned long)TURN_BRAKE_MS, (unsigned long)CROSS_MIN_MS, (unsigned long)CROSS_MAX_MS,
+                (unsigned long)EVENT_STOP_MS);
+  Serial.printf("Return: RETURN_TO_STATION=%d ARRIVE_WAIT_MS=%lu UTURN_MIN_MS=%lu\r\n",
+                RETURN_TO_STATION, (unsigned long)ARRIVE_WAIT_MS, (unsigned long)UTURN_MIN_MS);
+  Serial.print("Commands: A/B/C = run to room, R/L = turn here, U = U-turn here, X = stop\r\n");
 
   xTaskCreatePinnedToCore(motionTask, "Motion", MOTION_STACK, NULL,
                           MOTION_PRIORITY, &motionTaskHandle, MOTION_CORE);
