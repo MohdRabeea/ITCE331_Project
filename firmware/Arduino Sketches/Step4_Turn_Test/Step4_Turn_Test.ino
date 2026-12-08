@@ -211,16 +211,19 @@ const uint32_t ADVANCE_MS = (uint32_t)((SENSOR_AHEAD_CM + 2.5) * 1000.0 / SPEED_
 const int32_t TURN_SPEED = 110;           // TURN: rotation PWM
 const uint32_t TURN_MIN_MS = 400;         // TURN: ignore the centre sensor this long (leave the main line first)
 const uint32_t TURN_TIMEOUT_MS = 3000;    // TURN: give up (FAULT) if no line is found
-const uint32_t TURN_BRAKE_MS = 0;         // TURN: counter-rotate this long after finding the line (0 = off)
+const uint32_t TURN_BRAKE_MS = 50;        // TURN: counter-rotate this long after finding the line (0 = off).
+                                          // Dec 8 logs: every turn kept rotating past the line after the stop
 const uint32_t SETTLE_MS = 200;           // TURN: stand still after the turn
 const uint32_t POST_TURN_IGNORE_MS = 600; // ignore events this long after a turn
 const bool RETURN_TO_STATION = true;      // after arriving: wait, U-turn, drive back to the station
 const uint32_t ARRIVE_WAIT_MS = 3000;     // RETURN: wait at the room (stands in for the PIN entry)
 const uint32_t UTURN_MIN_MS = 2 * TURN_MIN_MS; // RETURN: ignore the centre sensor this long (~90 degrees)
 const uint32_t UTURN_TIMEOUT_MS = 5000;   // RETURN: give up (FAULT) if no line is found
-// After the U-turn there is NO ignore window: the end bar the robot turned on is ~2 x SENSOR_AHEAD_CM
-// behind the sensors, so the next wide tape ahead is the junction block at the main line (the first
-// return event).
+// After the U-turn, events are ignored until the sensors have read the narrow branch line
+// (100/010/001) UTURN_LINE_READS times in a row. Right after the rotation the robot can sit at an
+// angle across the branch line, which reads 110/111 like a junction (Dec 8: taken as the T, robot drove
+// past the main line). The real T block is ~14 cm further on, so the narrow line is always seen first.
+const uint8_t UTURN_LINE_READS = 3;
 const uint32_t RETURN_ADVANCE_EXTRA_MS = (uint32_t)(7.5 * 1000.0 / SPEED_CM_S); // RETURN: extra advance at the first
                                           // event (T / corner): coming back, the 10 cm block is met ~7.5 cm earlier
                                           // than on the way out (block length vs block width)
@@ -295,6 +298,8 @@ uint32_t turnMinMs = TURN_MIN_MS;
 uint32_t turnTimeoutMs = TURN_TIMEOUT_MS;
 bool roomRun = false;           // true during a room run (A/B/C), false for single-turn tests
 bool returning = false;         // true on the way back to the station
+bool lineFirst = false;         // after the U-turn: ignore events until the narrow line is seen
+uint8_t lineReads = 0;          // consecutive narrow-line reads (100/010/001) while lineFirst
 
 // Line following memory (same meaning as in step 1)
 int lastSteer = 0;
@@ -337,6 +342,7 @@ void startRun(char r) {
   eventIndex = 0;
   roomRun = true;
   returning = false;
+  lineFirst = false;
   resetFollow(1);
   ignoreUntil = now() + pdMS_TO_TICKS(START_IGNORE_MS);  // leaving the station mark
   state = RS_FOLLOW;
@@ -382,7 +388,15 @@ void startReturn() {
 // Step 1 line following for one cycle. Returns a confirmed event (EV_NONE otherwise).
 // Same logic as lib/Motion, except a confirmed event is returned instead of pausing.
 LineEvent followLine(uint8_t p, int sameCount, const char *&action) {
-  bool ignoring = !passed(ignoreUntil);
+  if (lineFirst) {
+    bool narrow = (p == 0b100 || p == 0b010 || p == 0b001);
+    lineReads = narrow ? lineReads + 1 : 0;
+    if (lineReads >= UTURN_LINE_READS) {
+      lineFirst = false;
+      Serial.print("On the branch line: events enabled.\r\n");
+    }
+  }
+  bool ignoring = !passed(ignoreUntil) || lineFirst;
   if (p != 0b000) {
     zeroSince = 0;
   }
@@ -718,7 +732,9 @@ void motionTask(void *param) {
         if (passed(stateUntil)) {
           resetFollow(-turnDir);  // if the line is not under a sensor, the turn most likely overshot
           if (isUTurn) {
-            ignoreUntil = now();  // no ignore: the sensors may already be on the T's junction block
+            lineFirst = true;     // ignore events until the narrow branch line is under the sensors
+            lineReads = 0;
+            ignoreUntil = now();
           } else {
             ignoreUntil = now() + pdMS_TO_TICKS(POST_TURN_IGNORE_MS);
           }
