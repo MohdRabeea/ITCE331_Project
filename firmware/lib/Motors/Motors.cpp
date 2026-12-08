@@ -4,8 +4,10 @@
 // Motors: {fwd, rev}.
 const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
 const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
-const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
-const Motor RL = {16, 17};   // D: rear-left {IN3, IN4}
+// Rear motor wires are soldered to the rear driver's OUT pins the opposite way round, so forward
+// is the second IN of each pair (W test, Dec 9). Jumpers: D2->IN1, D4->IN2, D16->IN3, D17->IN4.
+const Motor RR = {4, 2};     // C: rear-right {IN2, IN1}
+const Motor RL = {17, 16};   // D: rear-left {IN4, IN3}
 
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 const int STRAFE_DIR = 1;
