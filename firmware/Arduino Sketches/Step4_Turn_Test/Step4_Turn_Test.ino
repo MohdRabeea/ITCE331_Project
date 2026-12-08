@@ -31,6 +31,7 @@
 //   A / B / C -> start a run to that room (put the robot on the station mark first)
 //   R / L     -> turn right / left HERE (put the robot on a junction): tests one turn alone
 //   U         -> U-turn HERE (put the robot on a room mark): tests the U-turn alone
+//   W         -> wheel test: each wheel forward 1 s, then reverse 1 s (wheels off the ground, then on it)
 //   X         -> stop
 // With AUTO_START = true, a run to ROOM starts START_DELAY_MS after reset (EN button).
 //
@@ -211,6 +212,13 @@ const bool RETURN_TO_STATION = true;      // after arriving: wait, U-turn, drive
 const uint32_t ARRIVE_WAIT_MS = 3000;     // RETURN: wait at the room (stands in for the PIN entry)
 const uint32_t UTURN_MIN_MS = 2 * TURN_MIN_MS; // RETURN: ignore the centre sensor this long (~90 degrees)
 const uint32_t UTURN_TIMEOUT_MS = 5000;   // RETURN: give up (FAULT) if no line is found
+const uint8_t UTURN_LINE_READS = 3;       // RETURN: after the U-turn, ignore events until the sensors have seen the
+                                          // narrow branch line (100/010/001) this many reads in a row. Wide tape
+                                          // before that is the end bar the robot just turned on, not the T.
+const uint32_t RETURN_ADVANCE_EXTRA_MS = 250; // RETURN: extra advance at the first event (T / corner). On the way back
+                                          // the robot meets the 10 cm junction block ~7.5 cm earlier than on the way
+                                          // out (block length vs block width), so it must drive further before turning.
+const int32_t WHEEL_TEST_SPEED = TURN_SPEED; // W command: PWM for the wheel test
 
 // ---------- Task configuration (same as step 1) ----------
 const uint32_t MOTION_PERIOD_MS = 10;
@@ -281,6 +289,8 @@ uint32_t turnMinMs = TURN_MIN_MS;
 uint32_t turnTimeoutMs = TURN_TIMEOUT_MS;
 bool roomRun = false;           // true during a room run (A/B/C), false for single-turn tests
 bool returning = false;         // true on the way back to the station
+bool lineFirst = false;         // after the U-turn: ignore events until the narrow line is seen
+uint8_t lineReads = 0;          // consecutive narrow-line reads (100/010/001) while lineFirst
 
 // Line following memory (same meaning as in step 1)
 int lastSteer = 0;
@@ -323,6 +333,7 @@ void startRun(char r) {
   eventIndex = 0;
   roomRun = true;
   returning = false;
+  lineFirst = false;
   resetFollow(1);
   ignoreUntil = now() + pdMS_TO_TICKS(START_IGNORE_MS);  // leaving the station mark
   state = RS_FOLLOW;
@@ -334,8 +345,12 @@ void startTurn(int dir) {
   isUTurn = false;
   turnMinMs = TURN_MIN_MS;
   turnTimeoutMs = TURN_TIMEOUT_MS;
-  enterState(RS_ADVANCE, ADVANCE_MS);
-  Serial.printf("Turn %s: advance %lu ms\r\n", dir > 0 ? "RIGHT" : "LEFT", (unsigned long)ADVANCE_MS);
+  uint32_t advance = ADVANCE_MS;
+  if (returning && eventIndex == 1) {
+    advance += RETURN_ADVANCE_EXTRA_MS;  // the T / corner on the way back: detected at the far end of the block
+  }
+  enterState(RS_ADVANCE, advance);
+  Serial.printf("Turn %s: advance %lu ms\r\n", dir > 0 ? "RIGHT" : "LEFT", (unsigned long)advance);
 }
 
 // U-turn on the spot (no advance): the line the robot came along is found again after ~180 degrees
@@ -364,7 +379,15 @@ void startReturn() {
 // Step 1 line following for one cycle. Returns a confirmed event (EV_NONE otherwise).
 // Same logic as lib/Motion, except a confirmed event is returned instead of pausing.
 LineEvent followLine(uint8_t p, int sameCount, const char *&action) {
-  bool ignoring = !passed(ignoreUntil);
+  if (lineFirst) {
+    bool narrow = (p == 0b100 || p == 0b010 || p == 0b001);
+    lineReads = narrow ? lineReads + 1 : 0;
+    if (lineReads >= UTURN_LINE_READS) {
+      lineFirst = false;
+      Serial.print("On the branch line: events enabled.\r\n");
+    }
+  }
+  bool ignoring = !passed(ignoreUntil) || lineFirst;
   if (p != 0b000) {
     zeroSince = 0;
   }
@@ -476,7 +499,29 @@ LineEvent followLine(uint8_t p, int sameCount, const char *&action) {
   return EV_NONE;
 }
 
-// Serial commands: A/B/C start a run, R/L turn here, X stop
+// Wheel test (W): each wheel forward 1 s, then reverse 1 s, one at a time. Blocking: diagnostic only.
+// Rotating needs two wheels in REVERSE (left turn: FL + RL, right turn: FR + RR), which line following
+// never uses. A wheel that is weak or dead in reverse makes the robot slide sideways instead of turning.
+void wheelTest() {
+  const Motor wheels[4] = {FL, FR, RL, RR};
+  const char *names[4] = {"FL (front-left)", "FR (front-right)", "RL (rear-left)", "RR (rear-right)"};
+  drive(0, 0);
+  for (int i = 0; i < 4; i++) {
+    Serial.printf("Wheel test: %s FORWARD\r\n", names[i]);
+    setMotor(wheels[i], WHEEL_TEST_SPEED);
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    setMotor(wheels[i], 0);
+    vTaskDelay(pdMS_TO_TICKS(300));
+    Serial.printf("Wheel test: %s REVERSE\r\n", names[i]);
+    setMotor(wheels[i], -WHEEL_TEST_SPEED);
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    setMotor(wheels[i], 0);
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+  Serial.print("Wheel test done.\r\n");
+}
+
+// Serial commands: A/B/C start a run, R/L turn here, U U-turn here, W wheel test, X stop
 void readCommand() {
   while (Serial.available()) {
     char c = toupper(Serial.read());
@@ -496,6 +541,9 @@ void readCommand() {
       eventIndex = 0;
       roomRun = false;
       startUTurn();
+    } else if (c == 'W') {
+      state = RS_IDLE;
+      wheelTest();
     } else if (c == 'X') {
       drive(0, 0);
       state = RS_IDLE;
@@ -674,7 +722,13 @@ void motionTask(void *param) {
         action = "SETTLE";
         if (passed(stateUntil)) {
           resetFollow(-turnDir);  // if the line is not under a sensor, the turn most likely overshot
-          ignoreUntil = now() + pdMS_TO_TICKS(POST_TURN_IGNORE_MS);
+          if (isUTurn) {
+            lineFirst = true;     // ignore events until the narrow branch line is under the sensors
+            lineReads = 0;
+            ignoreUntil = now();
+          } else {
+            ignoreUntil = now() + pdMS_TO_TICKS(POST_TURN_IGNORE_MS);
+          }
           state = RS_FOLLOW;
         }
         break;
@@ -712,7 +766,7 @@ void setup() {
                 (unsigned long)EVENT_STOP_MS);
   Serial.printf("Return: RETURN_TO_STATION=%d ARRIVE_WAIT_MS=%lu UTURN_MIN_MS=%lu\r\n",
                 RETURN_TO_STATION, (unsigned long)ARRIVE_WAIT_MS, (unsigned long)UTURN_MIN_MS);
-  Serial.print("Commands: A/B/C = run to room, R/L = turn here, U = U-turn here, X = stop\r\n");
+  Serial.print("Commands: A/B/C = run to room, R/L = turn here, U = U-turn here, W = wheel test, X = stop\r\n");
 
   xTaskCreatePinnedToCore(motionTask, "Motion", MOTION_STACK, NULL,
                           MOTION_PRIORITY, &motionTaskHandle, MOTION_CORE);
