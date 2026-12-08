@@ -98,11 +98,12 @@ const Motor RL = {17, 16};   // D: rear-left {IN4, IN3}
 
 const int STRAFE_DIR = 1;    // -1 if "slide right" moves the robot left
 
-// RL (rear-left) is weaker in reverse (Dec 9 wheel test). Rotating left needs RL in reverse; a weak RL
-// turns the rotation into a sideways slide. Reverse PWM on RL only is multiplied by this.
+// RL (rear-left) is mechanically stiff in reverse: harder to turn by hand that way (Dec 9).
+// Rotating left needs RL in reverse; a stalled RL turns the rotation into a sideways slide.
+// Reverse PWM on RL only is multiplied by this (110 * 1.5 = 165; capped at 255).
 // Line following never reverses a wheel, so step 1 behaviour is unchanged.
-// Tune with W (wheels lifted): RL reverse should look as fast as the other wheels' reverse.
-const float RL_REVERSE_GAIN = 1.0;   // was 1.5 as a workaround for the loose D17; 1.0 = no boost
+// Tune with W (wheels lifted): RL reverse should start at once and look as fast as the others.
+const float RL_REVERSE_GAIN = 1.5;
 
 void setMotor(Motor m, int speed) {
   if (speed < 0 && m.fwd == RL.fwd) {
