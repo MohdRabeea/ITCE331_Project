@@ -91,7 +91,9 @@ enum RunState : uint8_t { RS_IDLE, RS_FOLLOW, RS_EVENT_STOP, RS_CROSS, RS_ADVANC
 const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
 const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
 const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
-const Motor RL = {16, 17};   // D: rear-left {IN3, IN4}
+// TEMPORARY (Dec 9): D17 header pin is not soldered, so RL reverse is jumpered from GPIO 19.
+// Put back to {16, 17} once D17 is soldered (lib/Motors/Motors.cpp still says {16, 17}).
+const Motor RL = {16, 19};   // D: rear-left {IN3, IN4}
 
 const int STRAFE_DIR = 1;    // -1 if "slide right" moves the robot left
 
@@ -99,7 +101,7 @@ const int STRAFE_DIR = 1;    // -1 if "slide right" moves the robot left
 // turns the rotation into a sideways slide. Reverse PWM on RL only is multiplied by this.
 // Line following never reverses a wheel, so step 1 behaviour is unchanged.
 // Tune with W (wheels lifted): RL reverse should look as fast as the other wheels' reverse.
-const float RL_REVERSE_GAIN = 1.5;
+const float RL_REVERSE_GAIN = 1.0;   // was 1.5 as a workaround for the loose D17; 1.0 = no boost
 
 void setMotor(Motor m, int speed) {
   if (speed < 0 && m.fwd == RL.fwd) {
