@@ -222,6 +222,10 @@ const float SENSOR_AHEAD_CM = 14.6;       // measured Dec 8: 145.6 mm from the s
 const float SPEED_CM_S = 28.0;            // measured: station -> J1 (~52 cm) in ~1.85 s
 const uint32_t ADVANCE_MS = (uint32_t)((SENSOR_AHEAD_CM + 2.5) * 1000.0 / SPEED_CM_S) + 100; // +100: start from standstill
 const int32_t TURN_SPEED = 110;           // TURN: rotation PWM
+const int32_t TURN_SLOW_SPEED = 75;       // TURN: rotation PWM once the outer sensor has seen the new line,
+                                          // so the centre sensor creeps onto it instead of sweeping past
+                                          // (Dec 9: at full speed the left turn overshot the branch).
+                                          // Robot stalls before the line -> raise to 85.
 const uint32_t TURN_MIN_MS = 400;         // TURN: ignore the centre sensor this long (leave the main line first)
 const uint32_t TURN_TIMEOUT_MS = 3000;    // TURN: give up (FAULT) if no line is found
 const uint32_t TURN_BRAKE_MS = 50;        // TURN: counter-rotate this long after finding the line (0 = off).
@@ -305,6 +309,7 @@ TickType_t turnStart = 0;
 uint8_t onLineCount = 0;        // consecutive reads with the centre sensor on a line (ROTATE)
 uint8_t clearCount = 0;         // consecutive reads with both outer sensors off the tape (CROSS)
 TickType_t crossStart = 0;
+bool slowing = false;           // ROTATE: outer sensor has seen the line, rotating at TURN_SLOW_SPEED
 bool minChecked = false;        // TURN_MIN_MS just passed: check where the centre sensor is
 bool isUTurn = false;           // current rotation is the U-turn at the room
 uint32_t turnMinMs = TURN_MIN_MS;
@@ -332,13 +337,9 @@ void enterState(RunState s, uint32_t forMs) {
   stateUntil = now() + pdMS_TO_TICKS(forMs);
 }
 
-// Drift correction: dir +1 = steer right, -1 = steer left, 0 = straight
-// Steering is a ROTATION (turn term), not a mecanum strafe. Until Dec 9 the rear motors were
-// wired swapped, so the old strafe command physically turned the robot: step 1 was tuned on
-// that. With the rear wiring fixed, the turn term reproduces exactly the same wheel speeds
-// (FL/RL = BASE + x, FR/RR = BASE - x), so the frozen step 1 values are unchanged.
+// Drift correction: dir +1 = slide right, -1 = slide left, 0 = straight
 void steer(int dir) {
-  driveMecanum(BASE_SPEED, 0, dir * STRAFE + STRAIGHT_BIAS);
+  driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
 }
 
 // Forget the line-following memory (after a stop, a crossing or a turn)
@@ -388,6 +389,7 @@ void startUTurn() {
   state = RS_ROTATE;
   turnStart = now();
   onLineCount = 0;
+  slowing = false;
   minChecked = false;
   Serial.print("U-turn\r\n");
 }
@@ -688,21 +690,25 @@ void motionTask(void *param) {
       }
 
       case RS_ADVANCE:  // put the robot's centre over the junction
-        driveMecanum(BASE_SPEED, 0, STRAIGHT_BIAS);  // same as steer(0)
+        driveMecanum(BASE_SPEED, STRAIGHT_BIAS, 0);
         action = "ADVANCE";
         if (passed(stateUntil)) {
           state = RS_ROTATE;
           turnStart = now();
           onLineCount = 0;
+          slowing = false;
           minChecked = false;
         }
         break;
 
       case RS_ROTATE: {
-        driveMecanum(0, 0, turnDir * TURN_SPEED);
-        action = "ROTATE";
+        driveMecanum(0, 0, turnDir * (slowing ? TURN_SLOW_SPEED : TURN_SPEED));
+        action = slowing ? "ROTATE_SLOW" : "ROTATE";
         uint32_t elapsed = (now() - turnStart) * portTICK_PERIOD_MS;
         bool centreOn = (p >> 1) & 1;
+        // Outer sensor = the one on the side we turn to (L for a left turn, R for a right turn / U-turn):
+        // it reaches the new line just before the centre sensor does.
+        bool outerOn = (turnDir > 0) ? (p & 1) : ((p >> 2) & 1);
         if (elapsed >= turnTimeoutMs) {
           drive(0, 0);
           state = RS_FAULT;
@@ -715,6 +721,11 @@ void motionTask(void *param) {
               Serial.printf("WARNING: centre sensor already on a line when %s ended (see tuning notes).\r\n",
                             isUTurn ? "UTURN_MIN_MS" : "TURN_MIN_MS");
             }
+          }
+          if (outerOn && !slowing) {
+            slowing = true;
+            Serial.printf("Outer sensor on the line at %lu ms: slowing to %d\r\n",
+                          (unsigned long)elapsed, (int)TURN_SLOW_SPEED);
           }
           onLineCount = centreOn ? onLineCount + 1 : 0;
           if (onLineCount >= 2) {
@@ -734,8 +745,8 @@ void motionTask(void *param) {
         break;
       }
 
-      case RS_TURN_BRAKE:  // short counter-rotation to stop on the line
-        driveMecanum(0, 0, -turnDir * TURN_SPEED);
+      case RS_TURN_BRAKE:  // short counter-rotation to stop on the line (at the speed we were turning)
+        driveMecanum(0, 0, -turnDir * (slowing ? TURN_SLOW_SPEED : TURN_SPEED));
         action = "TURN_BRAKE";
         if (passed(stateUntil)) {
           drive(0, 0);
