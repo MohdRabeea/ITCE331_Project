@@ -49,13 +49,32 @@
 #include <ctype.h>   // toupper for serial commands
 
 // #####################################################################
-// Motors (copy of lib/Motors)
+// Types
 // #####################################################################
+// All types are declared here, before the first function: the Arduino IDE inserts
+// function prototypes above the first function, so any type used in a function
+// signature must already be declared by then.
 struct Motor {
   uint8_t fwd;
   uint8_t rev;
 };
 
+enum LineEvent : uint8_t {
+  EV_NONE = 0,
+  EV_BRANCH_RIGHT = 1,  // 011
+  EV_BRANCH_LEFT = 2,   // 110
+  EV_MARK = 3,          // 111
+  EV_LINE_LOST = 4,     // 000 for longer than LOST_MS
+};
+
+enum Action : uint8_t { ACT_STRAIGHT, ACT_RIGHT, ACT_LEFT, ACT_STOP };
+
+enum RunState : uint8_t { RS_IDLE, RS_FOLLOW, RS_EVENT_STOP, RS_CROSS, RS_ADVANCE, RS_ROTATE,
+                          RS_TURN_BRAKE, RS_SETTLE, RS_ARRIVED, RS_FAULT };
+
+// #####################################################################
+// Motors (copy of lib/Motors)
+// #####################################################################
 const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
 const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
 const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
@@ -137,14 +156,6 @@ uint8_t readPattern() {
 // #####################################################################
 // Events (copy of lib/Events)
 // #####################################################################
-enum LineEvent : uint8_t {
-  EV_NONE = 0,
-  EV_BRANCH_RIGHT = 1,  // 011
-  EV_BRANCH_LEFT = 2,   // 110
-  EV_MARK = 3,          // 111
-  EV_LINE_LOST = 4,     // 000 for longer than LOST_MS
-};
-
 const char *eventName(LineEvent e) {
   switch (e) {
     case EV_BRANCH_RIGHT: return "BRANCH_RIGHT";
@@ -194,8 +205,6 @@ TaskHandle_t motionTaskHandle;
 // #####################################################################
 // Route table (count-based)
 // #####################################################################
-enum Action : uint8_t { ACT_STRAIGHT, ACT_RIGHT, ACT_LEFT, ACT_STOP };
-
 const Action ROUTE_A[] = {ACT_RIGHT, ACT_STOP};                              // J1 right, mark A
 const Action ROUTE_B[] = {ACT_STRAIGHT, ACT_LEFT, ACT_STOP};                 // J1, J2 left, mark B
 const Action ROUTE_C[] = {ACT_STRAIGHT, ACT_STRAIGHT, ACT_RIGHT, ACT_STOP};  // J1, J2, corner right, mark C
@@ -213,9 +222,6 @@ const char *actionName(Action a) {
 // #####################################################################
 // Run state (file scope: only motionTask uses it)
 // #####################################################################
-enum RunState : uint8_t { RS_IDLE, RS_FOLLOW, RS_EVENT_STOP, RS_CROSS, RS_ADVANCE, RS_ROTATE,
-                          RS_TURN_BRAKE, RS_SETTLE, RS_ARRIVED, RS_FAULT };
-
 const char *stateName(RunState s) {
   switch (s) {
     case RS_IDLE:       return "IDLE";
