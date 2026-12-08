@@ -22,14 +22,18 @@ const uint32_t JUNCTION_IGNORE_MS = 600;         // after resuming, ignore 011/1
 // .... CODE BELOW NEEDS REVIEW
 
 // ---------- Drift correction ----------
-const int32_t STRAFE = 50;                       // sideways part (PWM) when correcting drift
-const int32_t STRAIGHT_BIAS = 4;                 // constant slide (PWM), + = right: cancels the robot's left drift.
+const int32_t STRAFE = 50;                       // steering part (PWM) when correcting drift
+const int32_t STRAIGHT_BIAS = 4;                 // constant steer (PWM), + = right: cancels the robot's left drift.
                                                  // Tune: in the log, time spent in 001 and 100 should be about equal
 
-// Drift correction used by motionTask(): dir +1 = slide right (line under the right side),
-// -1 = slide left, 0 = straight. Forward at BASE_SPEED plus a sideways slide (mecanum strafe).
+// Drift correction used by motionTask(): dir +1 = steer right (line under the right side),
+// -1 = steer left, 0 = straight.
+// Steering is a ROTATION (turn term), not a mecanum strafe. Until Dec 9 the rear motors were
+// wired swapped, so the old strafe command physically turned the robot: step 1 was tuned on
+// that. With the rear wiring fixed, the turn term reproduces exactly the same wheel speeds
+// (FL/RL = BASE + x, FR/RR = BASE - x), so the frozen step 1 values are unchanged.
 void steer(int dir) {
-  driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
+  driveMecanum(BASE_SPEED, 0, dir * STRAFE + STRAIGHT_BIAS);
 }
 
 // ---------- Task configuration ----------

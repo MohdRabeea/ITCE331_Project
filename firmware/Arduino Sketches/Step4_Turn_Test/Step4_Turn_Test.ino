@@ -332,9 +332,13 @@ void enterState(RunState s, uint32_t forMs) {
   stateUntil = now() + pdMS_TO_TICKS(forMs);
 }
 
-// Drift correction: dir +1 = slide right, -1 = slide left, 0 = straight
+// Drift correction: dir +1 = steer right, -1 = steer left, 0 = straight
+// Steering is a ROTATION (turn term), not a mecanum strafe. Until Dec 9 the rear motors were
+// wired swapped, so the old strafe command physically turned the robot: step 1 was tuned on
+// that. With the rear wiring fixed, the turn term reproduces exactly the same wheel speeds
+// (FL/RL = BASE + x, FR/RR = BASE - x), so the frozen step 1 values are unchanged.
 void steer(int dir) {
-  driveMecanum(BASE_SPEED, dir * STRAFE + STRAIGHT_BIAS, 0);
+  driveMecanum(BASE_SPEED, 0, dir * STRAFE + STRAIGHT_BIAS);
 }
 
 // Forget the line-following memory (after a stop, a crossing or a turn)
@@ -684,7 +688,7 @@ void motionTask(void *param) {
       }
 
       case RS_ADVANCE:  // put the robot's centre over the junction
-        driveMecanum(BASE_SPEED, STRAIGHT_BIAS, 0);
+        driveMecanum(BASE_SPEED, 0, STRAIGHT_BIAS);  // same as steer(0)
         action = "ADVANCE";
         if (passed(stateUntil)) {
           state = RS_ROTATE;
