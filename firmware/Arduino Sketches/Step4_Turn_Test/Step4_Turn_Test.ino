@@ -90,10 +90,10 @@ enum RunState : uint8_t { RS_IDLE, RS_FOLLOW, RS_EVENT_STOP, RS_CROSS, RS_ADVANC
 // #####################################################################
 const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
 const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
-const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
-// TEMPORARY (Dec 9): D17 header pin is not soldered, so RL reverse is jumpered from GPIO 19.
-// Put back to {16, 17} once D17 is soldered (lib/Motors/Motors.cpp still says {16, 17}).
-const Motor RL = {16, 17};   // D: rear-left {IN3, IN4}
+// Rear motor wires are soldered to the rear driver's OUT pins the opposite way round, so forward
+// is the second IN of each pair (W test, Dec 9). Jumpers: D2->IN1, D4->IN2, D16->IN3, D17->IN4.
+const Motor RR = {4, 2};     // C: rear-right {IN2, IN1}
+const Motor RL = {17, 16};   // D: rear-left {IN4, IN3}
 
 const int STRAFE_DIR = 1;    // -1 if "slide right" moves the robot left
 
