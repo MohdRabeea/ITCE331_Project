@@ -44,8 +44,9 @@
 //      - After the turn the robot should sit ON the branch line. If it ends past the
 //        branch (first patterns after a RIGHT turn are 100, after a LEFT turn 001):
 //        set TURN_BRAKE_MS to 40, or lower TURN_SPEED.
-//      - If it ends short of the junction centre (it turns onto the branch but the
-//        branch line is off to one side): raise ADVANCE_MS. If it overshoots: lower it.
+//      - ADVANCE_MS is computed from SENSOR_AHEAD_CM: measure it first. If the turn still
+//        finds the branch early (well before 90 degrees), raise SENSOR_AHEAD_CM; if it
+//        overshoots the junction, lower it.
 //      - Robot doesn't rotate / stalls: raise TURN_SPEED (110 -> 130).
 //   2. U-turn alone: put the robot on a room mark, type U. Log "U-turn done in N ms" should be
 //      about twice a 90-degree turn. UTURN_MIN_MS must end after ~90 degrees (default 2x TURN_MIN_MS).
@@ -201,7 +202,12 @@ const uint32_t EVENT_STOP_MS = 500;       // stop at every event before acting
 const uint32_t CROSS_MIN_MS = 150;        // STRAIGHT: drive straight, no corrections, at least this long...
 const uint32_t CROSS_MAX_MS = 1000;       // ...until both outer sensors are off the junction tape (3 reads), or this long
 const uint8_t CROSS_CLEAR_READS = 3;      // outer sensors clear for this many reads = past the junction
-const uint32_t ADVANCE_MS = 400;          // TURN: drive forward this long so the robot centre is over the junction
+// TURN geometry. MEASURE SENSOR_AHEAD_CM: distance from the centre IR sensor to the robot's turning centre
+// (the middle of the four wheels). The robot must drive that far (plus half the junction block) after
+// detecting a junction, so it rotates with its centre over the junction and the sensors land on the branch.
+const float SENSOR_AHEAD_CM = 14.6;       // measured Dec 8: 145.6 mm from the sensor tip to the turning centre
+const float SPEED_CM_S = 28.0;            // measured: station -> J1 (~52 cm) in ~1.85 s
+const uint32_t ADVANCE_MS = (uint32_t)((SENSOR_AHEAD_CM + 2.5) * 1000.0 / SPEED_CM_S) + 100; // +100: start from standstill
 const int32_t TURN_SPEED = 110;           // TURN: rotation PWM
 const uint32_t TURN_MIN_MS = 400;         // TURN: ignore the centre sensor this long (leave the main line first)
 const uint32_t TURN_TIMEOUT_MS = 3000;    // TURN: give up (FAULT) if no line is found
@@ -212,12 +218,12 @@ const bool RETURN_TO_STATION = true;      // after arriving: wait, U-turn, drive
 const uint32_t ARRIVE_WAIT_MS = 3000;     // RETURN: wait at the room (stands in for the PIN entry)
 const uint32_t UTURN_MIN_MS = 2 * TURN_MIN_MS; // RETURN: ignore the centre sensor this long (~90 degrees)
 const uint32_t UTURN_TIMEOUT_MS = 5000;   // RETURN: give up (FAULT) if no line is found
-const uint8_t UTURN_LINE_READS = 3;       // RETURN: after the U-turn, ignore events until the sensors have seen the
-                                          // narrow branch line (100/010/001) this many reads in a row. Wide tape
-                                          // before that is the end bar the robot just turned on, not the T.
-const uint32_t RETURN_ADVANCE_EXTRA_MS = 250; // RETURN: extra advance at the first event (T / corner). On the way back
-                                          // the robot meets the 10 cm junction block ~7.5 cm earlier than on the way
-                                          // out (block length vs block width), so it must drive further before turning.
+// After the U-turn there is NO ignore window: the end bar the robot turned on is ~2 x SENSOR_AHEAD_CM
+// behind the sensors, so the next wide tape ahead is the junction block at the main line (the first
+// return event).
+const uint32_t RETURN_ADVANCE_EXTRA_MS = (uint32_t)(7.5 * 1000.0 / SPEED_CM_S); // RETURN: extra advance at the first
+                                          // event (T / corner): coming back, the 10 cm block is met ~7.5 cm earlier
+                                          // than on the way out (block length vs block width)
 const int32_t WHEEL_TEST_SPEED = TURN_SPEED; // W command: PWM for the wheel test
 
 // ---------- Task configuration (same as step 1) ----------
@@ -289,8 +295,6 @@ uint32_t turnMinMs = TURN_MIN_MS;
 uint32_t turnTimeoutMs = TURN_TIMEOUT_MS;
 bool roomRun = false;           // true during a room run (A/B/C), false for single-turn tests
 bool returning = false;         // true on the way back to the station
-bool lineFirst = false;         // after the U-turn: ignore events until the narrow line is seen
-uint8_t lineReads = 0;          // consecutive narrow-line reads (100/010/001) while lineFirst
 
 // Line following memory (same meaning as in step 1)
 int lastSteer = 0;
@@ -333,7 +337,6 @@ void startRun(char r) {
   eventIndex = 0;
   roomRun = true;
   returning = false;
-  lineFirst = false;
   resetFollow(1);
   ignoreUntil = now() + pdMS_TO_TICKS(START_IGNORE_MS);  // leaving the station mark
   state = RS_FOLLOW;
@@ -379,15 +382,7 @@ void startReturn() {
 // Step 1 line following for one cycle. Returns a confirmed event (EV_NONE otherwise).
 // Same logic as lib/Motion, except a confirmed event is returned instead of pausing.
 LineEvent followLine(uint8_t p, int sameCount, const char *&action) {
-  if (lineFirst) {
-    bool narrow = (p == 0b100 || p == 0b010 || p == 0b001);
-    lineReads = narrow ? lineReads + 1 : 0;
-    if (lineReads >= UTURN_LINE_READS) {
-      lineFirst = false;
-      Serial.print("On the branch line: events enabled.\r\n");
-    }
-  }
-  bool ignoring = !passed(ignoreUntil) || lineFirst;
+  bool ignoring = !passed(ignoreUntil);
   if (p != 0b000) {
     zeroSince = 0;
   }
@@ -723,9 +718,7 @@ void motionTask(void *param) {
         if (passed(stateUntil)) {
           resetFollow(-turnDir);  // if the line is not under a sensor, the turn most likely overshot
           if (isUTurn) {
-            lineFirst = true;     // ignore events until the narrow branch line is under the sensors
-            lineReads = 0;
-            ignoreUntil = now();
+            ignoreUntil = now();  // no ignore: the sensors may already be on the T's junction block
           } else {
             ignoreUntil = now() + pdMS_TO_TICKS(POST_TURN_IGNORE_MS);
           }
