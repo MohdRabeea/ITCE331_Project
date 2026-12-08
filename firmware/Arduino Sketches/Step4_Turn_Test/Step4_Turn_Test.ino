@@ -93,7 +93,7 @@ const Motor FL = {12, 13};   // B: front-left {IN1, IN2}
 const Motor RR = {2, 4};     // C: rear-right {IN1, IN2}
 // TEMPORARY (Dec 9): D17 header pin is not soldered, so RL reverse is jumpered from GPIO 19.
 // Put back to {16, 17} once D17 is soldered (lib/Motors/Motors.cpp still says {16, 17}).
-const Motor RL = {16, 19};   // D: rear-left {IN3, IN4}
+const Motor RL = {16, 17};   // D: rear-left {IN3, IN4}
 
 const int STRAFE_DIR = 1;    // -1 if "slide right" moves the robot left
 
