@@ -6,6 +6,8 @@ const char *eventName(LineEvent e) { // Keep it for now, for debugging
     case EV_BRANCH_LEFT:  return "BRANCH_LEFT";
     case EV_MARK:         return "MARK";
     case EV_LINE_LOST:    return "LINE_LOST";
+    case EV_TURN_FAILED:  return "TURN_FAILED";
+    case EV_PATH_BLOCKED: return "PATH_BLOCKED";
     default:              return "NONE";
   }
 }

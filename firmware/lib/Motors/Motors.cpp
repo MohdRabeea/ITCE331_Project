@@ -13,9 +13,49 @@ const Motor RL = {17, 16};   // D: rear-left {IN4, IN3}
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 const int STRAFE_DIR = 1;
 
+// ---------- Per-motor compensation (Final sketch) ----------
+// RL (rear-left) is mechanically stiff in reverse: harder to turn by hand that way (Dec 9).
+// Rotating left needs RL in reverse; a stalled RL turns the rotation into a sideways slide.
+// Reverse PWM on RL only is multiplied by this (110 * 1.5 = 165; capped at 255).
+// Line following never reverses a wheel, so it only affects turns.
+// Tune with the wheel test (wheels lifted): RL reverse should start at once and look as fast as the others.
+const float RL_REVERSE_GAIN = 1.5;
+
+// Dec 10 wheel test (wheels lifted): FL and RR spin visibly SLOWER than FR and RL, forward and reverse.
+// FL + RR are the motors from one supplier, FR + RL from the other (Dec 9). On a mecanum robot a slow
+// FL+RR pair makes it slide LEFT when driving straight (that is the drift STRAIGHT_BIAS = 4 was
+// cancelling), and it makes the slide-RIGHT correction weak (slow to recover from 001).
+// PWM on FL and RR (both directions) is multiplied by this. Tune with the wheel test, then line-follow runs:
+//   wheel test: FL/RR should now look as fast as FR/RL.   Follow: drifts left -> 1.25, drifts right -> 1.05.
+// 1.0 = off.
+const float SLOW_PAIR_GAIN = 1.35;   // Dec 10: 1.15 too weak (7.8 ohm vs 4.1 ohm motors)
+
+// Lowest PWM sent to a turning wheel. Dec 10: tried 80, but it weakened the line-following
+// correction (the slow pair of wheels must drop to 54 for a strong slide), so the robot could not
+// get back to the line. 0 = off: the frozen Dec 5 behaviour.
+const int MIN_PWM = 0;
+
 // ---------- Motors ----------
+// Every motor pin OUTPUT + LOW (GPIO 12 must not float high after boot).
+void initMotorPins() {
+  const uint8_t pins[8] = {FL.fwd, FL.rev, FR.fwd, FR.rev, RL.fwd, RL.rev, RR.fwd, RR.rev};
+  for (int i = 0; i < 8; i++) {
+    pinMode(pins[i], OUTPUT);
+    digitalWrite(pins[i], LOW);
+  }
+}
+
 // Forward: IN1 = PWM, IN2 = 0. Reverse: IN1 = 0, IN2 = PWM.
 void setMotor(Motor m, int speed) {
+  if (m.fwd == FL.fwd || m.fwd == RR.fwd) {     // slow pair, both directions
+    speed = (int)(speed * SLOW_PAIR_GAIN);
+  }
+  if (speed < 0 && m.fwd == RL.fwd) {           // RL in reverse only
+    speed = (int)(speed * RL_REVERSE_GAIN);
+  }
+  if (speed != 0 && abs(speed) < MIN_PWM) {
+    speed = (speed > 0) ? MIN_PWM : -MIN_PWM;
+  }
   speed = constrain(speed, -255, 255); // bounds the input incase we have a bad value like 300 or −400
   if (speed >= 0) {
     analogWrite(m.rev, 0);
