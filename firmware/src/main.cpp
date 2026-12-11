@@ -1,33 +1,88 @@
 #include <Arduino.h>
 
-// Shared modules (firmware/lib/):
-//   Motors     - Motor struct, FR/FL/RR/RL, STRAFE_DIR, setMotor(), drive(), driveMecanum()
+// =====================================================================
+// Delivery robot firmware (steps 1-5, Dec 11). ESP32 DevKit V1 + FreeRTOS.
+// Controlled from Talal's website or the robot's own test page: connect to the Wi-Fi network
+// "Mecanum_Robot" (password 12345678) and open http://192.168.4.1
+//
+// Modules (Firmware/lib/), one per subsystem:
+//   Motors     - Motor struct, FR/FL/RR/RL, STRAFE_DIR, motor gains, initMotorPins(), setMotor(), drive(), driveMecanum()
 //   LineSensor - IR_PINS, lineSensorBegin(), readPattern()
 //   Events     - LineEvent enum, eventName()
-//   Motion     - tuning, steer(), task constants, motionTaskHandle, motionTask()
+//   RobotLog   - Serial + web log, website events and alerts
+//   Safety     - HC-SR04, obstacle flag, stopSemaphore, safetyTask()
+//   Motion     - line following, junction actions, stop hold, manual drive, motionTask(), stopTask()
+//   Delivery   - route table, delivery state machine, simulated compartment, deliveryTask()
+//   Comm       - Wi-Fi access point, web API (Talal's website) + test page, commTask()
+//
+// Tasks:
+//   Task      Core  Priority  Type                         Job
+//   Safety    1     4         periodic, 50 ms              ultrasonic -> obstacle flag + stopSemaphore
+//   Stop      1     4         aperiodic (stopSemaphore)    motors off the moment an obstacle appears
+//   Motion    1     3         periodic, 10 ms              line following, junction actions, stop hold
+//   Delivery  1     2         aperiodic (event/cmd queue)  route table, delivery state machine
+//   Comm      0     1         aperiodic (web requests)     website API, test page, log
+//
+// FreeRTOS objects: motionCmdQueue (Delivery -> Motion), motionEventQueue (Motion -> Delivery),
+// deliveryCmdQueue (Comm / Serial -> Delivery), stopSemaphore (Safety -> Stop task, binary),
+// mutexes: Delivery status snapshot, manual-drive values, log buffer, website event/alert lists.
+//
+// Dec 11 scope: no return trip, no heartbeat (FR-38) and a simulated compartment (keypad/latch/sensors are
+// step 6): see Delivery.h. The Serial Monitor still accepts the same command letters as a backup.
+// =====================================================================
+
 #include "Motors.h"
 #include "LineSensor.h"
+#include "Events.h"
+#include "RobotLog.h"
+#include "Safety.h"
 #include "Motion.h"
+#include "Delivery.h"
+#include "Comm.h"
 
-// ---------- Setup / loop ----------
 void setup() {
-  // Drive every motor pin LOW first (GPIO 12 must not float high after boot).
+  // Every motor pin OUTPUT + LOW first (GPIO 12 must not float high after boot).
+  initMotorPins();
   drive(0, 0);
 
   Serial.begin(115200); // reliable baud rate
+  logBegin();           // log + website event/alert mutexes, before anything is printed
 
-  lineSensorBegin(); // pinMode INPUT on the 3 IR pins
+  lineSensorBegin();    // pinMode INPUT on the 3 IR pins
 
-  Serial.print("Step 1: Motion alone B(ESP32 DevKit V1)\r\n");
-  Serial.printf("BASE_SPEED=%d STRAFE=%d STRAIGHT_BIAS=%d BRAKE_MS=%lu LOST_MS=%lu EVENT_CONFIRM=%d\r\n",
-                (int)BASE_SPEED, (int)STRAFE, (int)STRAIGHT_BIAS, (unsigned long)BRAKE_MS,
-                (unsigned long)LOST_MS, EVENT_CONFIRM);
-  Serial.printf("STOP_ON_EVENT=%d STOP_ON_MARK=%d LATCH=%d JUNCTION_PAUSE_MS=%lu STRAFE_DIR=%d\r\n",
-                STOP_ON_EVENT, STOP_ON_MARK, LATCH_LINE_LOST,
-                (unsigned long)JUNCTION_PAUSE_MS, STRAFE_DIR);
+  // Queues, semaphore and mutexes before the tasks that use them
+  if (!safetyBegin() || !motionBegin() || !deliveryBegin()) {
+    logPrint("ERROR: a queue, semaphore or mutex could not be created\r\n");
+    return;
+  }
 
+  logPrint("Delivery robot: Motion + Safety + Delivery + Comm (ESP32 DevKit V1)\r\n");
+  logPrintf("Safety: OBSTACLE_CM=%ld CLEAR_CM=%ld SAFETY_PERIOD_MS=%lu BLOCKED_MS=%lu\r\n",
+            OBSTACLE_CM, CLEAR_CM, (unsigned long)SAFETY_PERIOD_MS, (unsigned long)BLOCKED_MS);
+  logPrintf("BASE_SPEED=%d STRAFE=%d YAW_CORR=%d STRAIGHT_BIAS=%d BRAKE_MS=%lu LOST_MS=%lu EVENT_CONFIRM=%d STRAFE_DIR=%d\r\n",
+            (int)BASE_SPEED, (int)STRAFE, (int)YAW_CORR, (int)STRAIGHT_BIAS, (unsigned long)BRAKE_MS,
+            (unsigned long)LOST_MS, EVENT_CONFIRM, STRAFE_DIR);
+  logPrintf("Turn: ADVANCE_MS=%lu TURN_SPEED=%d TURN_SLOW_SPEED=%d TURN_MIN_MS=%lu EVENT_STOP_MS=%lu\r\n",
+            (unsigned long)ADVANCE_MS, (int)TURN_SPEED, (int)TURN_SLOW_SPEED, (unsigned long)TURN_MIN_MS,
+            (unsigned long)EVENT_STOP_MS);
+  logPrintf("Motors: RL_REVERSE_GAIN=%.2f SLOW_PAIR_GAIN=%.2f MIN_PWM=%d\r\n",
+            RL_REVERSE_GAIN, SLOW_PAIR_GAIN, MIN_PWM);
+
+  commBegin();          // Wi-Fi access point + web routes
+
+  // Stop task first, so it is already waiting on the semaphore when Safety starts
+  xTaskCreatePinnedToCore(stopTask, "Stop", STOP_TASK_STACK, NULL,
+                          STOP_TASK_PRIORITY, &stopTaskHandle, STOP_TASK_CORE);    // Aperiodic task
+  xTaskCreatePinnedToCore(safetyTask, "Safety", SAFETY_STACK, NULL,
+                          SAFETY_PRIORITY, &safetyTaskHandle, SAFETY_CORE);        // Periodic task
   xTaskCreatePinnedToCore(motionTask, "Motion", MOTION_STACK, NULL,
-                            MOTION_PRIORITY, &motionTaskHandle, MOTION_CORE); // Periodic task
+                          MOTION_PRIORITY, &motionTaskHandle, MOTION_CORE);        // Periodic task
+  xTaskCreatePinnedToCore(deliveryTask, "Delivery", DELIVERY_STACK, NULL,
+                          DELIVERY_PRIORITY, &deliveryTaskHandle, DELIVERY_CORE);  // Event-driven task
+  xTaskCreatePinnedToCore(commTask, "Comm", COMM_STACK, NULL,
+                          COMM_PRIORITY, &commTaskHandle, COMM_CORE);              // Event-driven task
+
+  logPrint("Ready. Commands: website, test page (http://192.168.4.1) or Serial letters A B C F R L U W D X P Q K O H\r\n");
 }
 
 void loop() {
