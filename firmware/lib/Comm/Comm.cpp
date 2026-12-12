@@ -53,8 +53,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     <button class="run" onclick="c('H')">At station</button>
   </div>
   <div class="row">
-    <button class="run" onclick="c('A')">A</button><button class="run" onclick="c('B')">B</button>
-    <button class="run" onclick="c('C')">C</button><button class="test" onclick="c('F')">F</button>
+    <button class="run" onclick="d('A')">A</button><button class="run" onclick="d('B')">B</button>
+    <button class="run" onclick="d('C')">C</button><button class="test" onclick="c('F')">F</button>
+    <input id="pin" size="5" maxlength="4" placeholder="PIN" inputmode="numeric" title="Receiver PIN for A/B/C (empty = no keypad step)">
   </div>
   <div class="row">
     <button class="test" onclick="c('L')">L</button><button class="test" onclick="c('R')">R</button>
@@ -73,6 +74,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 let since = 0;
 const logEl = document.getElementById('log'), st = document.getElementById('st');
 function c(x) { fetch('/cmd?c=' + x).catch(() => {}); }
+function d(x) { const p = document.getElementById('pin').value.trim(); fetch('/cmd?c=' + x + (p ? '&pin=' + p : '')).catch(() => {}); }
 function clr() { logEl.textContent = ''; }
 function save() {  // download everything this page has received (more than the robot's buffer keeps)
   const a = document.createElement('a');
@@ -150,10 +152,22 @@ static bool validLetter(char c) {
   return c != 0 && strchr("ABCFRLUWDXPQKOMH", c) != NULL;
 }
 
-static void replyCommand(char c) {
+// A receiver PIN: empty (no keypad step) or exactly 4 digits
+static bool validPin(const String &p) {
+  if (p.length() == 0) return true;
+  if (p.length() != 4) return false;
+  for (int i = 0; i < 4; i++) if (!isdigit((unsigned char)p[i])) return false;
+  return true;
+}
+
+static void replyCommand(char c, const String &pin) {
   c = toupper(c);
   server.sendHeader("Access-Control-Allow-Origin", "*");
-  if (validLetter(c) && deliveryPost(c)) {
+  if (!validPin(pin)) {
+    server.send(400, "text/plain", "ERROR: PIN must be 4 digits");
+    return;
+  }
+  if (validLetter(c) && deliveryPost(c, pin.c_str())) {
     server.send(200, "text/plain", String("OK ") + c);
   } else {
     server.send(400, "text/plain", "ERROR: unknown command or queue full (use A B C F R L U W D X P Q K O H)");
@@ -175,7 +189,12 @@ static String jsonField(const String &body, const char *key) {
   if (i < 0) return "";
   i++;
   while (i < (int)body.length() && body[i] == ' ') i++;
-  if (i >= (int)body.length() || body[i] != '"') return "";
+  if (i >= (int)body.length()) return "";
+  if (body[i] != '"') {                        // unquoted value (e.g. a PIN sent as a number)
+    int e = i;
+    while (e < (int)body.length() && body[e] != ',' && body[e] != '}' && body[e] != ' ') e++;
+    return body.substring(i, e);
+  }
   int e = body.indexOf('"', i + 1);
   if (e < 0) return "";
   return body.substring(i + 1, e);
@@ -194,15 +213,18 @@ static void handleWebsiteCmd() {
   deliveryGetStatus(&st);
   const char *err = NULL;
   char c = 0;
+  String pin;
 
   if (type == "dispatch") {
     String r = jsonField(body, "room");
     char rc = r.length() == 1 ? toupper(r[0]) : 0;
+    pin = jsonField(body, "pin");             // receiver's PIN: checked on the robot's keypad
     if (!st.idle) err = "BUSY";
     else if (rc != 'A' && rc != 'B' && rc != 'C') err = "BAD_REQUEST";
-    else c = rc;  // the PIN is not used yet: no keypad in the firmware (step 6)
+    else if (!validPin(pin)) err = "BAD_PIN";
+    else c = rc;
   } else if (type == "unlock") {
-    if (!st.idle) err = "BUSY";
+    if (!st.canUnlock) err = "BUSY";          // only while the robot stands still (NFR-08)
     else c = 'O';
   } else if (type == "stop") {
     c = 'P';
@@ -215,8 +237,10 @@ static void handleWebsiteCmd() {
     err = "UNKNOWN_COMMAND";
   }
 
-  if (err == NULL && !deliveryPost(c)) err = "QUEUE_FULL";
-  logPrintf("[website] POST /cmd %s -> %s\r\n", body.c_str(), err ? err : "ok");
+  if (err == NULL && !deliveryPost(c, pin.c_str())) err = "QUEUE_FULL";
+  // the PIN is not written to the log
+  logPrintf("[website] POST /cmd type=%s room=%s -> %s\r\n", type.c_str(), jsonField(body, "room").c_str(),
+            err ? err : "ok");
   sendJson(err ? String("{\"ok\":false,\"error\":\"") + err + "\"}" : String("{\"ok\":true}"));
 }
 
@@ -225,8 +249,8 @@ static void handleCmd() {
     handleWebsiteCmd();
     return;
   }
-  String a = server.arg("c");  // GET /cmd?c=A (test page)
-  replyCommand(a.length() > 0 ? a[0] : 0);
+  String a = server.arg("c");  // GET /cmd?c=A[&pin=1234] (test page)
+  replyCommand(a.length() > 0 ? a[0] : 0, server.arg("pin"));
 }
 
 // GET /status: the website's bridge polls this every second. events/alerts are handed over once,
@@ -265,6 +289,7 @@ static void handleStatus() {
   j += String(",\"motion\":\"") + motionStateName() + "\"";
   j += ",\"paused\":";      j += st.paused ? "true" : "false";
   j += ",\"idle\":";        j += st.idle ? "true" : "false";
+  j += ",\"canUnlock\":";   j += st.canUnlock ? "true" : "false";
   j += ",\"event\":" + String(st.eventIndex) + ",\"routeLen\":" + String(st.routeLen);
   j += String(",\"pattern\":\"") + ((p >> 2) & 1) + ((p >> 1) & 1) + (p & 1) + "\"";
   j += ",\"distanceCm\":" + String((long)lastDistanceCm);

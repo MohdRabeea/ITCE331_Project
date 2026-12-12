@@ -8,12 +8,13 @@
 //
 // Wi-Fi access point: SSID "Mecanum_Robot", password "12345678", address 192.168.4.1
 //   POST /cmd  {"type":"dispatch","room":"B","pin":"2222"} -> {"ok":true} / {"ok":false,"error":"BUSY"}
-//        types: dispatch, stop (pause in place), resume, cancel, unlock
+//        types: dispatch (pin: receiver's 4 digits, checked on the keypad), stop (pause in place),
+//               resume, cancel, unlock (loading at the station, or override while the robot stands still)
 //   GET  /status          -> {"state":"DELIVERING","room":"B","lastJunction":1,"battery":null,"locked":true,
 //                             "item":true,"obstacle":false,"alerts":[...],"events":[...]} (+ test fields)
 //        events and alerts are handed over ONCE (the bridge stores them); ?peek=1 leaves them (test page)
 //   GET  /log, /log?since=N -> everything printed (first line of the since-version: "next=M")
-//   GET  /cmd?c=A         -> any command letter (test page), see Delivery.h
+//   GET  /cmd?c=A[&pin=1234] -> any command letter (test page), see Delivery.h
 //   GET  /drive?f=&s=&t=  -> joystick: forward / slide right / rotate clockwise PWM
 //   GET  /reset           -> stop the motors and restart the ESP32
 //

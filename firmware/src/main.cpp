@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
 // =====================================================================
-// Delivery robot firmware (steps 1-5, Dec 11). ESP32 DevKit V1 + FreeRTOS.
+// Delivery robot firmware (steps 1-6, Dec 12). ESP32 DevKit V1 + FreeRTOS.
 // Controlled from Talal's website or the robot's own test page: connect to the Wi-Fi network
 // "Mecanum_Robot" (password 12345678) and open http://192.168.4.1
 //
@@ -12,7 +12,8 @@
 //   RobotLog   - Serial + web log, website events and alerts
 //   Safety     - HC-SR04, obstacle flag, stopSemaphore, safetyTask()
 //   Motion     - line following, junction actions, stop hold, manual drive, motionTask(), stopTask()
-//   Delivery   - route table, delivery state machine, simulated compartment, deliveryTask()
+//   Delivery   - route table, delivery state machine, compartment flow (PIN, collection, loading), deliveryTask()
+//   Compartment, Buzzer - Talal's classes: keypad (PCF8574) + LCD on I2C 21/22, latch servo GPIO 32, buzzer GPIO 25
 //   Comm       - Wi-Fi access point, web API (Talal's website) + test page, commTask()
 //
 // Tasks:
@@ -20,15 +21,16 @@
 //   Safety    1     4         periodic, 50 ms              ultrasonic -> obstacle flag + stopSemaphore
 //   Stop      1     4         aperiodic (stopSemaphore)    motors off the moment an obstacle appears
 //   Motion    1     3         periodic, 10 ms              line following, junction actions, stop hold
-//   Delivery  1     2         aperiodic (event/cmd queue)  route table, delivery state machine
+//   Delivery  1     2         aperiodic (event/cmd queue)  route table, state machine, keypad/LCD/buzzer
 //   Comm      0     1         aperiodic (web requests)     website API, test page, log
 //
 // FreeRTOS objects: motionCmdQueue (Delivery -> Motion), motionEventQueue (Motion -> Delivery),
 // deliveryCmdQueue (Comm / Serial -> Delivery), stopSemaphore (Safety -> Stop task, binary),
-// mutexes: Delivery status snapshot, manual-drive values, log buffer, website event/alert lists.
+// mutexes: I2C bus (LCD + keypad), Delivery status snapshot, manual-drive values, log buffer,
+// website event/alert lists.
 //
-// Dec 11 scope: no return trip, no heartbeat (FR-38) and a simulated compartment (keypad/latch/sensors are
-// step 6): see Delivery.h. The Serial Monitor still accepts the same command letters as a backup.
+// Dec 12 scope: no return trip, no heartbeat (FR-38), no door or item sensor: see Delivery.h.
+// The Serial Monitor still accepts the same command letters as a backup.
 // =====================================================================
 
 #include "Motors.h"
@@ -50,13 +52,14 @@ void setup() {
 
   lineSensorBegin();    // pinMode INPUT on the 3 IR pins
 
-  // Queues, semaphore and mutexes before the tasks that use them
+  // Queues, semaphore and mutexes before the tasks that use them.
+  // deliveryBegin() also starts I2C and the compartment (servo attached and locked) BEFORE Wi-Fi starts.
   if (!safetyBegin() || !motionBegin() || !deliveryBegin()) {
     logPrint("ERROR: a queue, semaphore or mutex could not be created\r\n");
     return;
   }
 
-  logPrint("Delivery robot: Motion + Safety + Delivery + Comm (ESP32 DevKit V1)\r\n");
+  logPrint("Delivery robot: Motion + Safety + Delivery (+ compartment) + Comm (ESP32 DevKit V1)\r\n");
   logPrintf("Safety: OBSTACLE_CM=%ld CLEAR_CM=%ld SAFETY_PERIOD_MS=%lu BLOCKED_MS=%lu\r\n",
             OBSTACLE_CM, CLEAR_CM, (unsigned long)SAFETY_PERIOD_MS, (unsigned long)BLOCKED_MS);
   logPrintf("BASE_SPEED=%d STRAFE=%d YAW_CORR=%d STRAIGHT_BIAS=%d BRAKE_MS=%lu LOST_MS=%lu EVENT_CONFIRM=%d STRAFE_DIR=%d\r\n",

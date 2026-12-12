@@ -1,6 +1,6 @@
 #include "Events.h"
 
-const char *eventName(LineEvent e) { // Keep it for now, for debugging
+const char *eventName(LineEvent e) { 
   switch (e) {
     case EV_BRANCH_RIGHT: return "BRANCH_RIGHT";
     case EV_BRANCH_LEFT:  return "BRANCH_LEFT";
