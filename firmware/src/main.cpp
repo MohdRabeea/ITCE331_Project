@@ -28,9 +28,6 @@
 // deliveryCmdQueue (Comm / Serial -> Delivery), stopSemaphore (Safety -> Stop task, binary),
 // mutexes: I2C bus (LCD + keypad), Delivery status snapshot, manual-drive values, log buffer,
 // website event/alert lists.
-//
-// Dec 12 scope: no return trip, no heartbeat (FR-38), no door or item sensor: see Delivery.h.
-// The Serial Monitor still accepts the same command letters as a backup.
 // =====================================================================
 
 #include "Motors.h"
