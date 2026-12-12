@@ -49,7 +49,7 @@ long readDistanceCm() {
 
 // ---------- Safety task (periodic) ----------
 void safetyTask(void *param) {
-  (void) param;
+  (void) param; // I dont need this varibale
   const TickType_t period = pdMS_TO_TICKS(SAFETY_PERIOD_MS); // 50 ms → 50 ticks (ESP32 tick = 1 ms)
   TickType_t lastWake = xTaskGetTickCount(); // reference point for the schedule
 

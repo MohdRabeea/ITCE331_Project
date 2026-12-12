@@ -571,7 +571,7 @@ void motionTask(void *param) {
 
   while (1) {
     // Read the pattern
-    uint8_t p = readPattern();
+    uint8_t p = readPattern(); 
 
     // Count consecutive identical reads (used to confirm events)
     if (p == lastPattern) {

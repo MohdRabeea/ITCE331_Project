@@ -19,6 +19,11 @@ const uint32_t LOADING_RELOCK_MS = 60000;
 const uint32_t PIN_TIMEOUT_MS = (uint32_t)COMP_RESPONSE_SECONDS * 1000UL;  // 120 s, same as the LCD countdown
 const uint32_t COLLECT_TIMEOUT_MS = 120000;
 
+// ---------- Demo PIN (Dec 13) ----------
+// Every dispatch (website, test page or Serial) uses this receiver PIN, so the keypad step always runs.
+// "" = use the PIN sent with the dispatch instead (the website's per-receiver PIN; none from Serial).
+static const char DEMO_PIN[] = "1234";
+
 // ---------- Task configuration ----------
 const UBaseType_t DELIVERY_PRIORITY = 2;    // below Motion (3) and Safety (4)
 const BaseType_t DELIVERY_CORE = 1;
@@ -341,7 +346,7 @@ static void handleCommand(const DeliveryCmd &cmd) {
         break;
       }
       room = c;
-      strncpy(pin, cmd.pin, sizeof(pin) - 1);
+      strncpy(pin, DEMO_PIN[0] ? DEMO_PIN : cmd.pin, sizeof(pin) - 1);   // demo: always 1234
       pin[sizeof(pin) - 1] = 0;
       if (c == 'A')      { route = ROUTE_A; routeLen = sizeof(ROUTE_A) / sizeof(ROUTE_A[0]); }
       else if (c == 'B') { route = ROUTE_B; routeLen = sizeof(ROUTE_B) / sizeof(ROUTE_B[0]); }
