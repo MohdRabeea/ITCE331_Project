@@ -4,7 +4,7 @@
 // =====================================================================
 // RobotLog: everything printed goes to USB Serial AND to a ring buffer that the website's test page reads
 // (GET /log), so the robot can be debugged over Wi-Fi without a cable (same as the Final sketch).
-// Also holds the website's event and alert lists, which GET /status hands over to Talal's bridge.
+// Also holds the website's event and alert lists, which GET /status hands over to the website's bridge.
 // Used by every task, so each buffer is protected by a mutex.
 // =====================================================================
 

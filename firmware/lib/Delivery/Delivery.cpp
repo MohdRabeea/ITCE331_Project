@@ -5,12 +5,12 @@
 #include "Events.h"
 #include "Motion.h"
 #include "RobotLog.h"
-#include "Compartment.h"   // Talal's class: keypad (PCF8574), LCD, latch servo
-#include "Buzzer.h"        // Talal's class: active buzzer patterns
+#include "Compartment.h"   // Compartment class: keypad (PCF8574), LCD, latch servo
+#include "Buzzer.h"        // Buzzer class: active buzzer patterns
 
 // Delivery state machine, route table and compartment flow (see Delivery.h for the states and commands).
 
-// ---------- Pins (Talal's compartment PCB) ----------
+// ---------- Pins (compartment PCB) ----------
 const uint8_t I2C_SDA_PIN = 21;
 const uint8_t I2C_SCL_PIN = 22;
 const uint8_t LATCH_SERVO_PIN = 32;    // moved from 23 (Dec 12)
@@ -37,7 +37,7 @@ const uint32_t DELIVERY_WAIT_MS = 20;       // longest sleep: keypad scan (20 ms
 
 QueueHandle_t deliveryCmdQueue = NULL;
 
-// ---------- Compartment (Talal's classes) ----------
+// ---------- Compartment (Compartment and Buzzer classes) ----------
 static Compartment comp;
 static Buzzer buzzer;
 static SemaphoreHandle_t i2cMutex = NULL;   // ONE mutex for the whole I2C bus (LCD + keypad)

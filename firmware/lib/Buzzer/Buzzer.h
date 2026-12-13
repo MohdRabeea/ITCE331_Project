@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 
-// Talal's Buzzer class (robot_test bench code, Dec 12). Robot: GPIO 25 on the compartment PCB (HIGH = on).
+// Buzzer class (from the compartment bench code, Dec 12). Robot: GPIO 25 on the compartment PCB (HIGH = on).
 // Active buzzer, non-blocking. Same rules as the other classes:
 // no setup()/loop() inside, no delay(), pin passed in begin().
 

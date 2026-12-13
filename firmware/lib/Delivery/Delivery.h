@@ -6,7 +6,7 @@
 // Delivery task (aperiodic): wakes on an event from Motion (motionEventQueue) or a command from the
 // website / Serial (deliveryCmdQueue), at least every DELIVERY_WAIT_MS. For each event it counts it,
 // looks up the route table and sends Motion the next action (motionCmdQueue). Motion never knows the route.
-// On every wake it also runs Talal's Compartment (keypad + LCD) and Buzzer, and checks its deadlines
+// On every wake it also runs the Compartment (keypad + LCD) and Buzzer, and checks its deadlines
 // (tick-count timeouts): no separate UI task.
 //
 // States: IDLE (at the station) -> DELIVERING (run to a room) -> AT_ROOM -> "At station" -> IDLE.
@@ -26,7 +26,7 @@
 //   H      at station (robot carried back from the room)
 // =====================================================================
 
-// ---------- Pins (Talal's compartment PCB) ----------
+// ---------- Pins (compartment PCB) ----------
 extern const uint8_t I2C_SDA_PIN;       // 21
 extern const uint8_t I2C_SCL_PIN;       // 22
 extern const uint8_t LATCH_SERVO_PIN;   // 32 (moved from 23, Dec 12)
@@ -69,7 +69,7 @@ struct DeliveryStatus {
 };
 
 // I2C bus, compartment (servo, keypad, LCD), buzzer, queue and status mutex.
-// Call in setup() BEFORE commBegin() (the servo is attached before Wi-Fi starts, as on Talal's bench)
+// Call in setup() BEFORE commBegin() (the servo is attached before Wi-Fi starts, as on the bench setup)
 // and before creating any task. Returns false on failure.
 bool deliveryBegin();
 

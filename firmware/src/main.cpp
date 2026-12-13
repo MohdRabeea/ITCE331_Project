@@ -2,7 +2,7 @@
 
 // =====================================================================
 // Delivery robot firmware (steps 1-6, Dec 12). ESP32 DevKit V1 + FreeRTOS.
-// Controlled from Talal's website or the robot's own test page: connect to the Wi-Fi network
+// Controlled from the website or the robot's own test page: connect to the Wi-Fi network
 // "Mecanum_Robot" (password 12345678) and open http://192.168.4.1
 //
 // Modules (firmware/lib/), one per subsystem:
@@ -13,8 +13,8 @@
 //   Safety     - HC-SR04, obstacle flag, stopSemaphore, safetyTask()
 //   Motion     - line following, junction actions, stop hold, manual drive, motionTask(), stopTask()
 //   Delivery   - route table, delivery state machine, compartment flow (PIN, collection, loading), deliveryTask()
-//   Compartment, Buzzer - Talal's classes: keypad (PCF8574) + LCD on I2C 21/22, latch servo GPIO 32, buzzer GPIO 25
-//   Comm       - Wi-Fi access point, web API (Talal's website) + test page, commTask()
+//   Compartment, Buzzer - compartment classes: keypad (PCF8574) + LCD on I2C 21/22, latch servo GPIO 32, buzzer GPIO 25
+//   Comm       - Wi-Fi access point, web API (website) + test page, commTask()
 //
 // Tasks:
 //   Task      Core  Priority  Type                         Job

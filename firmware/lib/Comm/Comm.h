@@ -3,7 +3,7 @@
 
 // =====================================================================
 // Comm (step 4): the robot's Wi-Fi access point and web server, ported from the Final sketch.
-// Speaks the same API as Talal's website (Website/config.php + bridge.php), so the website works
+// Speaks the same API as the website (Website/config.php + bridge.php), so the website works
 // unchanged, and serves the built-in test page (buttons, joystick, live log) at http://192.168.4.1
 //
 // Wi-Fi access point: SSID "Mecanum_Robot", password "12345678", address 192.168.4.1

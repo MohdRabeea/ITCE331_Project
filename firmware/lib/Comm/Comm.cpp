@@ -208,7 +208,7 @@ static void handleRoot() {
   server.send_P(200, "text/html", INDEX_HTML);
 }
 
-// Talal's website: POST /cmd {"type": "...", ...} -> {"ok":true} / {"ok":false,"error":"..."}
+// Website API: POST /cmd {"type": "...", ...} -> {"ok":true} / {"ok":false,"error":"..."}
 static void handleWebsiteCmd() {
   String body = server.arg("plain");
   String type = jsonField(body, "type");

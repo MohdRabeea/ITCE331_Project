@@ -1,5 +1,5 @@
 #pragma once
-// Talal's Compartment class (robot_test bench code, Dec 12), merged into the robot firmware.
+// Compartment class (from the compartment bench code, Dec 12), merged into the robot firmware.
 // Robot changes, marked "Robot:" below: LCD address found at begin() (0x27 or 0x3F), '#' key reported
 // with hashPressed() (receiver confirms collection), servo LEDC channel set in platformio.ini.
 #include <Arduino.h>
