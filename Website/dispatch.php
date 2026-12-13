@@ -55,7 +55,7 @@ if ($msg) flash($msg);
     <p>Click Unlock, open the door, place the item inside and close the door. You have 60 seconds.</p>
     <button name="action" value="unlock">Unlock compartment</button></section>
   <section class="step"><h3><span>3</span>Send the robot</h3>
-    <p>The robot leaves once the item is detected and the door is locked.</p>
+    <p>The compartment locks before the robot leaves.</p>
     <div class="actions"><button name="action" value="dispatch">Dispatch</button>
     <button class="ghost" name="action" value="cancel">Cancel dispatch</button></div>
     <p class="note">Collecting a returned item? Just click Unlock in step 2.</p></section>

@@ -1,6 +1,6 @@
 <?php
 // Run from a terminal:  C:\xampp\php\php.exe bridge.php
-// Polls GET /status every second. This is also the heartbeat (FR-38): if it stops, the robot returns to station.
+// Polls GET /status every second. If the robot stops answering, the panel shows OFFLINE after 5 s.
 require __DIR__ . '/db.php';
 require __DIR__ . '/config.php';
 

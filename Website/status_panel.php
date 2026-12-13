@@ -7,10 +7,10 @@ $state = $online ? $r['state'] : 'OFFLINE';
 $cls = ['IDLE' => 'ok', 'FAULT' => 'bad', 'OFFLINE' => ''][$state] ?? 'go';
 $room = h($r['room'] ?? '');
 $hints = ['IDLE' => 'Ready at the station.', 'DELIVERING' => "On its way to room $room.",
-          'ARRIVED' => "At room $room. Waiting for the guest's PIN.", 'RETURNING' => 'Heading back to the station.',
+          'ARRIVED' => "At room $room. The guest enters the PIN; then staff carry the robot back to the station.",
           'FAULT' => 'Stopped. An administrator must resume it.',
           'OFFLINE' => 'Not connected. Check the robot, its Wi-Fi and the bridge.'];
-$moving = in_array($state, ['DELIVERING', 'ARRIVED', 'RETURNING'], true);
+$moving = in_array($state, ['DELIVERING', 'ARRIVED'], true);
 $pos = $state === 'ARRIVED' ? 3 : (int)($r['last_junction'] ?? 0);
 $nodes = ['Station', 'Junction 1', 'Junction 2', 'Room ' . ($r['room'] ?? '')];
 ?>
@@ -28,7 +28,11 @@ $nodes = ['Station', 'Junction 1', 'Junction 2', 'Room ' . ($r['room'] ?? '')];
 <?php endif; ?>
 <?php if ($online): ?>
 <div class="tiles">
+  <?php if ($r['battery'] === null): ?>
+  <div class="tile"><small>Battery</small><b>n/a</b></div>
+  <?php else: ?>
   <div class="tile"><small>Battery</small><b><?= (int)$r['battery'] ?>%</b><div class="bar"><i style="width:<?= (int)$r['battery'] ?>%"></i></div></div>
+  <?php endif; ?>
   <div class="tile"><small>Compartment</small><b><?= $r['locked'] ? 'Locked' : 'Unlocked' ?></b></div>
   <div class="tile"><small>Item</small><b><?= $r['item'] ? 'Inside' : 'Empty' ?></b></div>
   <div class="tile<?= $r['obstacle'] ? ' warn' : '' ?>"><small>Path ahead</small><b><?= $r['obstacle'] ? 'Obstacle' : 'Clear' ?></b></div>

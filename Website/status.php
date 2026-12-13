@@ -3,7 +3,7 @@ require 'auth.php'; require 'layout.php'; need('admin');
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $c = $_POST['cmd'] ?? '';
-    if (in_array($c, ['stop', 'resume', 'cancel', 'unlock'], true)) {   // FR-13, FR-32, FR-33
+    if (in_array($c, ['stop', 'resume', 'cancel', 'unlock', 'at_station'], true)) {   // FR-13, FR-32, FR-33; at_station: robot carried back
         $r = robot_cmd(['type' => $c]);
         log_event("Admin command: $c (" . (!empty($r['ok']) ? 'ok' : 'failed') . ')');
         $msg = result_msg($r);
@@ -19,7 +19,8 @@ if ($msg) flash($msg);
     <button name="cmd" value="resume">Resume</button>
     <button class="red" name="cmd" value="cancel">Cancel delivery</button>
     <button class="grey" name="cmd" value="unlock">Unlock compartment (override)</button>
+    <button class="grey" name="cmd" value="at_station">Robot back at station</button>
   </form>
-  <p class="note">After an emergency stop, release the button on the robot first, then click Resume. A cancelled trip returns the robot to its station with the item locked inside.</p>
+  <p class="note">Stop holds the robot where it is; Resume continues the same trip. A cancelled trip stops the robot with the item locked inside. The robot does not drive back by itself: after a delivery or a cancel, carry it to the station and click "Robot back at station".</p>
 </div>
 <?php page_foot();
