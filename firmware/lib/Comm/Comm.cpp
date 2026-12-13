@@ -231,6 +231,9 @@ static void handleWebsiteCmd() {
   } else if (type == "resume") {
     if (!st.paused && !st.fault) err = "NOT_STOPPED";
     else c = 'Q';
+  } else if (type == "at_station") {       // robot carried back to the station (no return trip)
+    if (strcmp(st.webState, "DELIVERING") == 0) err = "BUSY";   // not while it is driving
+    else c = 'H';
   } else if (type == "cancel") {
     c = 'K';
   } else {
