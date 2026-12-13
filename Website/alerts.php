@@ -1,4 +1,5 @@
 <?php
+// Alerts page (UC-13): failure and security alerts, mark as read.
 require 'auth.php'; require 'layout.php'; need();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($_POST['action'] ?? '') === 'all') $pdo->exec('UPDATE alerts SET is_read = 1');

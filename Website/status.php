@@ -1,4 +1,5 @@
 <?php
+// Status page (UC-11 / UC-12, administrator): live robot status and stop / resume / cancel / unlock.
 require 'auth.php'; require 'layout.php'; need('admin');
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

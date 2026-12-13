@@ -1,6 +1,7 @@
 #include "Events.h"
 
-const char *eventName(LineEvent e) { 
+// Event name for Serial and web log prints.
+const char *eventName(LineEvent e) {
   switch (e) {
     case EV_BRANCH_RIGHT: return "BRANCH_RIGHT";
     case EV_BRANCH_LEFT:  return "BRANCH_LEFT";

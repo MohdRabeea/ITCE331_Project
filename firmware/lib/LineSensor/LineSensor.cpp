@@ -1,5 +1,6 @@
 #include "LineSensor.h"
 
+// Left, centre, right. 34, 39 and 36 are input-only pins with no pull-ups.
 const uint8_t IR_PINS[3] = {34, 39, 36};
 
 // Sets IR sensor pins as input.

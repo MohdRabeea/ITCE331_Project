@@ -21,17 +21,6 @@
                 "reveal": "always",
                 "panel": "shared"
             }
-        },
-        {
-            "label": "Create Next Lecture File",
-            "type": "process",
-            "command": "powershell",
-            "args": [
-                "-NoProfile",
-                "-Command",
-                "$f='${file}'; $d=Split-Path $f; $n=(Get-Item $f).BaseName; $e=(Get-Item $f).Extension; if($n -match '^(\\d+)\\.(\\d+)(.*)$') { $maj=$matches[1]; $min=[int]$matches[2]+1; $rest=$matches[3]; if($rest -match '^(.*?)(\\d+)$') { $rest=$matches[1]+([int]$matches[2]+1) }; $new=\"${maj}.${min}${rest}${e}\" } elseif($n -match '(.*?)(\\d+)$') { $new=$matches[1]+([int]$matches[2]+1)+$e } else { $new=$n+'_2'+$e }; $p=Join-Path $d $new; New-Item -ItemType File -Force -Path $p; code $p"
-            ],
-            "problemMatcher": []
         }
     ]
 }

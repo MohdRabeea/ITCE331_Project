@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+// Events: what Motion reports to Delivery when the line pattern changes meaning.
+
 // ---------- Events Motion reports to Delivery (motionEventQueue, see Motion.h) ----------
 enum LineEvent : uint8_t { // : uint8_t makes each event 1 byte
   EV_NONE = 0,

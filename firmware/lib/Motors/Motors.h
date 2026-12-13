@@ -1,6 +1,11 @@
 #pragma once
 #include <Arduino.h>
 
+// =====================================================================
+// Motors: the four TT motors on two L298N drivers (ENA/ENB jumpers ON, PWM on the IN pins).
+// drive() = left/right sides, driveMecanum() = forward + sideways + rotation for the mecanum wheels.
+// =====================================================================
+
 // ---------- Pins ----------
 // Motors: {IN forward, IN reverse}.
 struct Motor {
@@ -12,8 +17,6 @@ extern const Motor FR;  // A: front-right
 extern const Motor FL;  // B: front-left
 extern const Motor RR;  // C: rear-right
 extern const Motor RL;  // D: rear-left
-
-// .... CODE BELOW NEEDS REVIEW
 
 // Sideways direction: +1 normally. Set to -1 if "slide right" moves the robot left.
 extern const int STRAFE_DIR;

@@ -1,4 +1,5 @@
 <?php
+// Delivery queue page (UC-03): requests taken by phone.
 require 'auth.php'; require 'layout.php'; need();
 $msg = '';
 $statuses = ['Pending', 'In transit', 'Delivered', 'Cancelled', 'Failed'];

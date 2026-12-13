@@ -5,7 +5,7 @@
 // Controlled from Talal's website or the robot's own test page: connect to the Wi-Fi network
 // "Mecanum_Robot" (password 12345678) and open http://192.168.4.1
 //
-// Modules (Firmware/lib/), one per subsystem:
+// Modules (firmware/lib/), one per subsystem:
 //   Motors     - Motor struct, FR/FL/RR/RL, STRAFE_DIR, motor gains, initMotorPins(), setMotor(), drive(), driveMecanum()
 //   LineSensor - IR_PINS, lineSensorBegin(), readPattern()
 //   Events     - LineEvent enum, eventName()

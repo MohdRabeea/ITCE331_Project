@@ -1,4 +1,5 @@
 <?php
+// Event log page (UC-14, administrator).
 require 'auth.php'; require 'layout.php'; need('admin');
 $q = trim($_GET['q'] ?? ''); $d = trim($_GET['d'] ?? '');
 $sql = 'SELECT * FROM event_log WHERE 1'; $args = [];

@@ -1,7 +1,7 @@
 #include "Safety.h"
 #include "RobotLog.h"   // logPrintf: Serial + the web log
 
-// Safety logic from step 2 (src/Step2_Safety.cpp), moved into a module for step 3.
+// Safety logic from step 2, moved into a module for step 3: HC-SR04 reading and the obstacle flag.
 
 // ---------- Pins ----------
 const uint8_t TRIG_PIN = 33;
@@ -49,7 +49,7 @@ long readDistanceCm() {
 
 // ---------- Safety task (periodic) ----------
 void safetyTask(void *param) {
-  (void) param; // I dont need this varibale
+  (void) param; // unused
   const TickType_t period = pdMS_TO_TICKS(SAFETY_PERIOD_MS); // 50 ms → 50 ticks (ESP32 tick = 1 ms)
   TickType_t lastWake = xTaskGetTickCount(); // reference point for the schedule
 
@@ -66,9 +66,6 @@ void safetyTask(void *param) {
       logPrintf("CLEAR at %ld cm\r\n", cm);
     }
     // Between OBSTACLE_CM and CLEAR_CM (20-25 cm): no change (hysteresis).
-
-    // Wiring check (temporary): uncomment to see every reading (20 lines per second).
-    // logPrintf("%ld cm\r\n", cm);
 
     vTaskDelayUntil(&lastWake, period);
   }

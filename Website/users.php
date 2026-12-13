@@ -1,4 +1,5 @@
 <?php
+// User management (UC-02, administrator): sender accounts and receivers (room + 4-digit PIN).
 require 'auth.php'; require 'layout.php'; need('admin');
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

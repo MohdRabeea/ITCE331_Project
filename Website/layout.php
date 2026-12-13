@@ -1,4 +1,5 @@
 <?php
+// Page frame shared by all pages: header, navigation and flash messages.
 function flash($m) {
     $bad = !preg_match('/^(Command sent|Sender added|Receiver added|Saved|Deleted)/', $m);
     echo '<div class="msg' . ($bad ? ' bad' : '') . '">' . h($m) . '</div>';

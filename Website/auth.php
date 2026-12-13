@@ -1,4 +1,5 @@
 <?php
+// Shared by every page: session, database, robot address, role checks (need()) and log_event().
 if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/config.php';

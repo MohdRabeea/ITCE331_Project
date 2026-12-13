@@ -1,5 +1,7 @@
 #include "Motors.h"
 
+// Motor pins, per-motor speed compensation and the drive functions (see Motors.h).
+
 // ---------- Pins ----------
 // Motors: {fwd, rev}.
 const Motor FR = {27, 26};   // A: front-right {IN3, IN4}
@@ -56,7 +58,7 @@ void setMotor(Motor m, int speed) {
   if (speed != 0 && abs(speed) < MIN_PWM) {
     speed = (speed > 0) ? MIN_PWM : -MIN_PWM;
   }
-  speed = constrain(speed, -255, 255); // bounds the input incase we have a bad value like 300 or −400
+  speed = constrain(speed, -255, 255); // bounds the input in case we have a bad value like 300 or −400
   if (speed >= 0) {
     analogWrite(m.rev, 0);
     analogWrite(m.fwd, speed);
@@ -78,7 +80,7 @@ void drive(int left, int right) {
   cmdRL = left;
   cmdFR = right;
   cmdRR = right;
-  setMotor(FL, left);   // per-motor trim is applied inside setMotor()
+  setMotor(FL, left);   // per-motor gains are applied inside setMotor()
   setMotor(RL, left);
   setMotor(FR, right);
   setMotor(RR, right);
