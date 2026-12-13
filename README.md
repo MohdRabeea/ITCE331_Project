@@ -15,7 +15,6 @@ The prototype runs on an ESP32 with FreeRTOS. The demo route has a station, two 
 | `firmware/` | PlatformIO project for the robot (ESP32 DevKit V1, Arduino framework, FreeRTOS) |
 | `firmware/src/main.cpp` | `setup()`: creates the queues, semaphore and tasks |
 | `firmware/lib/` | One module per subsystem (see below) |
-| `firmware/Arduino Sketches/` | Single-file test sketches used during development (see its README) |
 | `firmware/diagram.json`, `wokwi.toml` | Wokwi simulation of the motors, IR sensors and ultrasonic sensor |
 | `Website/` | PHP + MySQL website for senders and the administrator |
 | `Hardware/Wiring.xlsx` | Pin map, compartment PCB header, power wiring and bill of materials |

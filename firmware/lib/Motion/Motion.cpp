@@ -6,7 +6,7 @@
 #include "RobotLog.h"      // logPrint / logPrintf: Serial + the web log
 #include <string.h>  // strcmp for the debug print
 
-// Motion of the Final sketch (Arduino Sketches/Final sketch/Final.ino, Dec 11), split from its route
+// Motion of the Final sketch (the single-file program, Dec 11), split from its route
 // table: the line following, the crossing and the turns are the same code with the same values.
 // Delivery decides what to do at each event (motionEventQueue -> motionCmdQueue).
 
