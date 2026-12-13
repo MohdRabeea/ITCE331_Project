@@ -1,4 +1,5 @@
 <?php
+// Dispatch page (UC-04, sender): choose a room, unlock for loading, send the robot.
 require 'auth.php'; require 'layout.php'; need('sender');
 $msg = '';
 $rooms = $pdo->query('SELECT room, pin FROM receivers ORDER BY room')->fetchAll(PDO::FETCH_KEY_PAIR);

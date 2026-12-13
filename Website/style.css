@@ -1,3 +1,4 @@
+/* Styles shared by every page of the website. */
 :root{--bg:#eef2f5;--ink:#14222e;--mut:#5b6b78;--line:#dbe3e9;--pri:#0f766e;--pri2:#0b5d57;--bad:#b91c1c;--ok:#15803d;--go:#1d4ed8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Arial,sans-serif}

@@ -8,6 +8,8 @@
 #include "Compartment.h"   // Talal's class: keypad (PCF8574), LCD, latch servo
 #include "Buzzer.h"        // Talal's class: active buzzer patterns
 
+// Delivery state machine, route table and compartment flow (see Delivery.h for the states and commands).
+
 // ---------- Pins (Talal's compartment PCB) ----------
 const uint8_t I2C_SDA_PIN = 21;
 const uint8_t I2C_SCL_PIN = 22;

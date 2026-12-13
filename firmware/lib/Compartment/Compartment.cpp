@@ -1,5 +1,7 @@
 #include "Compartment.h"
 
+// Compartment: keypad (PCF8574) + 16x2 LCD on the shared I2C bus, and the latch servo (LEDC).
+
 #ifndef COMP_SERVO_RES_BITS
 #define COMP_SERVO_RES_BITS 14        // ESP32-S3 LEDC max is 14 bits (also defined in Compartment.h)
 #endif

@@ -1,5 +1,7 @@
 #include "Buzzer.h"
 
+// Non-blocking beep patterns: beep()/on()/off() only set the pattern, update() drives the pin.
+
 void Buzzer::begin(int pin, bool activeLow) {
   _pin = pin;
   _activeLow = activeLow;
@@ -62,4 +64,4 @@ void Buzzer::update() {
   portEXIT_CRITICAL(&_mux);
 
   write(sound);
-}
+}

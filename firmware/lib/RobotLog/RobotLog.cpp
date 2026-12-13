@@ -2,6 +2,8 @@
 #include <stdarg.h>
 #include <string.h>
 
+// Serial + web log ring buffer, and the website's event/alert lists (see RobotLog.h).
+
 // Log ring buffer: logHead counts every byte ever written; byte i lives at logBuf[i % LOG_BUF_BYTES].
 static char logBuf[LOG_BUF_BYTES];
 static uint32_t logHead = 0;

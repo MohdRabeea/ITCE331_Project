@@ -56,8 +56,6 @@ extern const uint32_t SWEEP_FIRST_MS;      // 000 with no known side: sweep one 
 extern const uint32_t BRAKE_MS;            // counter-slide on reaching the line, 0 = off
 extern const uint32_t JUNCTION_IGNORE_MS;  // after a crossing / a fault resume, ignore 011/110/111 this long (still on the junction tape)
 
-// .... CODE BELOW NEEDS REVIEW
-
 // ---------- Drift correction (mecanum strafe + a little rotation) ----------
 extern const int32_t STRAFE;           // sideways part (PWM) when correcting drift
 extern const int32_t YAW_CORR;         // rotation part (PWM) toward the line when correcting drift, 0 = off
@@ -70,7 +68,6 @@ void steer(int dir);
 extern const uint32_t START_IGNORE_MS;     // Delivery: FOLLOW param when leaving the station mark
 extern const uint32_t EVENT_STOP_MS;       // stop at every event at least this long before acting
 extern const uint32_t ADVANCE_MS;          // turn: drive forward this long so the robot's centre is over the junction
-extern const uint32_t RETURN_ADVANCE_EXTRA_MS; // Delivery: TURN param at the T / corner on the way back
 extern const int32_t TURN_SPEED;           // turn: rotation PWM
 extern const int32_t TURN_SLOW_SPEED;      // turn: rotation PWM while searching for the line
 extern const uint32_t TURN_MIN_MS;         // turn: rotate fast and ignore the sensors this long

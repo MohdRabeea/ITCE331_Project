@@ -11,6 +11,9 @@
 #include "Delivery.h"   // deliveryPost(), deliveryGetStatus()
 #include "RobotLog.h"
 
+// Wi-Fi access point and web server: the website API, the test page and the log (see Comm.h).
+
+// Demo access point credentials (open-source default: change them before using the robot anywhere else)
 const char *AP_SSID = "Mecanum_Robot";
 const char *AP_PASSWORD = "12345678";
 

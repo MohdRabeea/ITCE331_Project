@@ -1,4 +1,5 @@
 <?php
+// Login page (UC-01): username + password, 3 failed attempts lock the account for 5 minutes (FR-02).
 session_start();
 require 'db.php';
 

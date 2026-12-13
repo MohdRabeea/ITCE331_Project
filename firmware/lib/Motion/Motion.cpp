@@ -8,7 +8,7 @@
 
 // Motion of the Final sketch (Arduino Sketches/Final sketch/Final.ino, Dec 11), split from its route
 // table: the line following, the crossing and the turns are the same code with the same values.
-// Delivery (step 4; src/main.cpp stands in for it) decides what to do at each event.
+// Delivery decides what to do at each event (motionEventQueue -> motionCmdQueue).
 
 // ---------- Tuning ----------
 // Step 1 values: frozen Dec 5 (tape on the floor).
@@ -98,9 +98,6 @@ const uint32_t UTURN_TIMEOUT_MS = 5000;   // give up (fault) if no line is found
 // angle across the branch line, which reads 110/111 like a junction (Dec 8: taken as the T, robot drove
 // past the main line). The real T block is ~14 cm further on, so the narrow line is always seen first.
 const uint8_t UTURN_LINE_READS = 3;
-const uint32_t RETURN_ADVANCE_EXTRA_MS = (uint32_t)(7.5 * 1000.0 / SPEED_CM_S); // Delivery: extra advance at the first
-                                          // event on the way back (T / corner): the 10 cm block is met ~7.5 cm earlier
-                                          // than on the way out (block length vs block width)
 const int32_t WHEEL_TEST_SPEED = TURN_SPEED; // wheel test: PWM
 
 // ---------- Obstacle stop (step 3) ----------
